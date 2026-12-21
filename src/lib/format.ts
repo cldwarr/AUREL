@@ -21,10 +21,12 @@ export function formatSize(bytes: number, exact = false): string {
   return exact ? `${s} (${plural(bytes, "byte")})` : s;
 }
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
-const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
-const fullFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "medium" });
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+// the regional format of Windows where it is in the language of the interface (English (UK), …)
+const locale = navigator.language.toLowerCase().startsWith(lang) ? undefined : lang === "ru" ? "ru-RU" : "en-GB";
+const dateFmt = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
+const timeFmt = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+const fullFmt = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "medium" });
+const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
 
 export function formatDate(ms: number): string {
   if (!ms) return "—";

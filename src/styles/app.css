@@ -420,6 +420,20 @@
 [data-theme="dark"] .tab.active {
   background: var(--surface-2);
 }
+/* held and moved along the strip; torn: its picture is out, following the cursor */
+.tab.dragged {
+  z-index: 3;
+  cursor: default;
+}
+.tab.dragged:not(.active) {
+  background: var(--hover);
+}
+.tab.torn {
+  opacity: 0.35;
+}
+.tab {
+  touch-action: none;
+}
 .tab.drop-before::before,
 .tab.drop-after::after {
   content: "";

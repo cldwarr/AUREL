@@ -26,6 +26,20 @@ import type {
 } from "./types";
 
 /** Typed wrappers around the Rust commands. Every call rejects with an `FsError`. */
+/** The point of a window (CSS px) that goes under the cursor, and the window's size. */
+export interface WindowGrab {
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+/** The AUREL window under the cursor, and the cursor in its CSS pixels. */
+export interface DragOver {
+  label: string;
+  x: number;
+  y: number;
+}
+
 export const api = {
   /** Streams a folder in batches. Resolves only after every batch has been delivered:
    *  channel messages are not ordered with the command's response, so the last batches of a
@@ -153,7 +167,12 @@ export const api = {
   /** Extracts a file of a browsed ZIP to a temporary read-only copy; resolves to its path. */
   archiveOpenCopy: (path: string) => invoke<string>("archive_open_copy", { path }),
 
-  newWindow: (path?: string) => invoke<void>("new_window", { path }),
+  newWindow: (path?: string, tab?: string, grab?: WindowGrab) => invoke<void>("new_window", { path, tab, grab }),
+  tabGhostShow: (rgba: Uint8Array, at: { w: number; h: number; x: number; y: number }) =>
+    invoke<boolean>("tab_ghost_show", rgba, { headers: { w: String(at.w), h: String(at.h), x: String(at.x), y: String(at.y) } }),
+  tabGhostHide: () => invoke<void>("tab_ghost_hide"),
+  tabDragOver: () => invoke<DragOver | null>("tab_drag_over"),
+  windowToCursor: (grab: WindowGrab) => invoke<void>("window_to_cursor", { grab }),
   appReady: (label: string) => invoke<void>("app_ready", { label }),
   previewText: (path: string, maxBytes: number) => invoke<{ text: string; truncated: boolean; binary: boolean }>("preview_text", { path, maxBytes }),
 

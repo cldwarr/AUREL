@@ -38,17 +38,40 @@ pub fn set_backdrop(window: tauri::WebviewWindow, kind: String) -> bool {
     }
 }
 
-/// Opens an independent AUREL window, optionally at `path`.
+/// Where a window made from a dragged tab goes: the point of the window (CSS pixels) that lies under the cursor, and its size.
+#[derive(serde::Deserialize)]
+pub struct Grab {
+    x: f64,
+    y: f64,
+    width: Option<f64>,
+    height: Option<f64>,
+}
+
+/// The window position that puts `grab` under the cursor.
+fn position_at_cursor(app: &AppHandle, grab: &Grab) -> tauri::PhysicalPosition<i32> {
+    let (cx, cy) = aurel_win::ghost::cursor();
+    let scale = app.monitor_from_point(cx as f64, cy as f64).ok().flatten().map_or(1.0, |m| m.scale_factor());
+    tauri::PhysicalPosition::new(cx - (grab.x * scale) as i32, cy - (grab.y * scale) as i32)
+}
+
+/// Opens an independent AUREL window, optionally at `path`, or for a dragged tab: `tab` is the key
+/// under which the page finds it, `grab` places the window under the cursor.
 #[tauri::command]
-pub async fn new_window(app: AppHandle, state: State<'_, AppState>, path: Option<String>) -> Result<(), String> {
+pub async fn new_window(app: AppHandle, state: State<'_, AppState>, path: Option<String>, tab: Option<String>, grab: Option<Grab>) -> Result<(), String> {
     let n = state.window_seq.fetch_add(1, Ordering::SeqCst) + 1;
-    let url = match path {
-        Some(p) => format!("index.html?path={}", percent_encoding::utf8_percent_encode(&p, percent_encoding::NON_ALPHANUMERIC)),
-        None => "index.html".to_string(),
+    let encode = |s: &str| percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string();
+    let url = match (path, tab) {
+        (_, Some(t)) => format!("index.html?tab={}", encode(&t)),
+        (Some(p), _) => format!("index.html?path={}", encode(&p)),
+        _ => "index.html".to_string(),
     };
+    // read before the window is built: the cursor moves on meanwhile
+    let position = grab.as_ref().map(|g| position_at_cursor(&app, g));
+    let width = grab.as_ref().and_then(|g| g.width).unwrap_or(1180.0).clamp(720.0, 8000.0);
+    let height = grab.as_ref().and_then(|g| g.height).unwrap_or(760.0).clamp(460.0, 8000.0);
     let w = WebviewWindowBuilder::new(&app, format!("aurel-{n}"), WebviewUrl::App(url.into()))
         .title("AUREL")
-        .inner_size(1180.0, 760.0)
+        .inner_size(width, height)
         .min_inner_size(720.0, 460.0)
         .decorations(false)
         .transparent(true)
@@ -56,8 +79,58 @@ pub async fn new_window(app: AppHandle, state: State<'_, AppState>, path: Option
         .visible(false)
         .build()
         .map_err(|e| e.to_string())?;
+    if let Some(p) = position {
+        let _ = w.set_position(p);
+    }
     prepare_window(&w);
     Ok(())
+}
+
+/* ---------------- dragging a tab between windows ---------------- */
+
+/// Shows the picture of the dragged tab at the cursor. The body is raw RGBA; the headers give its
+/// size and the point of it that sits under the cursor.
+#[tauri::command]
+pub fn tab_ghost_show(request: tauri::ipc::Request<'_>) -> bool {
+    let n = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(rgba) => aurel_win::ghost::show(rgba, n("w"), n("h"), n("x"), n("y")),
+        _ => false,
+    }
+}
+
+#[tauri::command]
+pub fn tab_ghost_hide() {
+    aurel_win::ghost::hide();
+}
+
+#[derive(serde::Serialize)]
+pub struct Over {
+    label: String,
+    x: f64,
+    y: f64,
+}
+
+/// Moves the picture to the cursor and tells which AUREL window is under it, with the cursor in that window's CSS pixels.
+#[tauri::command]
+pub fn tab_drag_over(app: AppHandle) -> Option<Over> {
+    aurel_win::ghost::follow();
+    let under = aurel_win::ghost::window_under_cursor()?;
+    let (cx, cy) = aurel_win::ghost::cursor();
+    let (label, w) = app.webview_windows().into_iter().find(|(_, w)| w.hwnd().is_ok_and(|h| h.0 as isize == under))?;
+    let origin = w.inner_position().ok()?;
+    let scale = w.scale_factor().ok()?;
+    Some(Over { label, x: (cx - origin.x) as f64 / scale, y: (cy - origin.y) as f64 / scale })
+}
+
+/// Drops the window itself at the cursor: its only tab was dragged out of it.
+#[tauri::command]
+pub fn window_to_cursor(app: AppHandle, window: tauri::WebviewWindow, grab: Grab) -> Result<(), String> {
+    let position = position_at_cursor(&app, &grab);
+    if window.is_maximized().unwrap_or(false) {
+        window.unmaximize().map_err(|e| e.to_string())?;
+    }
+    window.set_position(position).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

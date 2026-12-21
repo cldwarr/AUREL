@@ -45,18 +45,20 @@ export function useGlassKit(): Kit | null {
 export type GlassLook = "control" | "field" | "pill" | "panel" | "dialog";
 
 /** Clear, thin-edged glass: what is behind stays sharp in the middle, bends through a rounded bezel at
- *  the edge with a trace of colour split, under a bright hairline rim that is strongest at the bottom. */
+ *  the edge with a trace of colour split, under a faint hairline rim: the edge is felt more than seen. */
 const EDGE: GlassOptics = {
   bendMode: "bezel",
   refraction: 1.7,
-  dispersion: 0.9,
-  rimShine: 0.8,
-  rim: 0.9,
-  rimWidth: 0.85,
+  dispersion: 0.6,
+  rimShine: 0.28,
+  rim: 0.4,
+  rimWidth: 0.7,
   inner: 0,
-  fresnel: 0.7,
-  reflection: 0.35,
-  caustic: 1.7,
+  fresnel: 0.3,
+  reflection: 0.15,
+  caustic: 0.35,
+  mirror: 0.5,
+  shadow: 0.55,
   clearBlur: 0,
   clearBlurEdge: 0.6,
   saturation: 1.2,
@@ -84,6 +86,14 @@ export function glassBehindChanged() {
   clearTimeout(later);
   soon = window.setTimeout(look, 90);
   later = window.setTimeout(look, 600);
+}
+
+/** Counts changes of theme, scheme and background, once the document shows them. A lens reads the colours
+ *  around it only when it is made, so it is made again (used as its key). */
+export const useLook = create<{ n: number }>(() => ({ n: 0 }));
+export function lookChanged() {
+  useLook.setState((s) => ({ n: s.n + 1 }));
+  glassBehindChanged();
 }
 
 /**

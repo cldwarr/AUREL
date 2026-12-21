@@ -1,5 +1,5 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { useGlassKit } from "./Glass";
+import { useGlassKit, useLook } from "./Glass";
 
 export interface SegmentOption<T extends string> {
   value: T;
@@ -10,6 +10,7 @@ export interface SegmentOption<T extends string> {
 /** A segmented control. With Liquid Glass its selection travels as a lens (GlassLens). */
 export function Segmented<T extends string>({ options, value, onChange, label, text }: { options: readonly SegmentOption<T>[]; value: T; onChange: (value: T) => void; label: string; text?: boolean }) {
   const kit = useGlassKit();
+  const look = useLook((s) => s.n);
   const index = options.findIndex((o) => o.value === value);
   // one tab stop, arrow keys move the choice (the radio group pattern)
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -22,26 +23,28 @@ export function Segmented<T extends string>({ options, value, onChange, label, t
     e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
   };
   return (
-    <div className={`segmented${text ? " text" : ""}`} role="radiogroup" aria-label={label} data-glass-host="" onKeyDown={onKeyDown}>
-      {kit && <kit.GlassLens value={value} />}
-      {options.map((o, i) => {
-        const on = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            className={`seg${on ? " on" : ""}`}
-            role="radio"
-            aria-checked={on}
-            tabIndex={on || (index < 0 && i === 0) ? 0 : -1}
-            title={o.title}
-            onClick={() => !on && onChange(o.value)}
-          >
-            {kit && on && <span aria-hidden data-glass-highlight="" className="seg-lens" />}
-            <span className="seg-label">{o.label}</span>
-          </button>
-        );
-      })}
+    <div className="seg-surface">
+      <div className={`segmented${text ? " text" : ""}`} role="radiogroup" aria-label={label} data-glass-host="" onKeyDown={onKeyDown}>
+        {kit && <kit.GlassLens key={look} value={value} />}
+        {options.map((o, i) => {
+          const on = o.value === value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              className={`seg${on ? " on" : ""}`}
+              role="radio"
+              aria-checked={on}
+              tabIndex={on || (index < 0 && i === 0) ? 0 : -1}
+              title={o.title}
+              onClick={() => !on && onChange(o.value)}
+            >
+              {kit && on && <span aria-hidden data-glass-highlight="" className="seg-lens" />}
+              <span className="seg-label">{o.label}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -66,4 +66,10 @@ impl Watchers {
     pub fn unwatch(&self, key: &str) {
         self.inner.lock().remove(key);
     }
+
+    /// Drops every watch of a closed window (keys are `label:pane`).
+    pub fn unwatch_window(&self, label: &str) {
+        let prefix = format!("{label}:");
+        self.inner.lock().retain(|k, _| !k.starts_with(&prefix));
+    }
 }

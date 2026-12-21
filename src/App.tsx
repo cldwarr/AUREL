@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { startUpdateChecks } from "./updater";
 import { useFileDrop } from "./nativeDrag";
+import { listenTabDrops } from "./tabDrag";
 import { installWheelZoom } from "./zoom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Columns2, Command, PanelLeft, Settings2 } from "lucide-react";
@@ -9,7 +10,7 @@ import { api } from "./ipc/api";
 import { reportError } from "./state/ui";
 import { parent } from "./lib/path";
 import { ContextMenu } from "./components/ContextMenu";
-import { Glass } from "./components/liquid/Glass";
+import { Glass, lookChanged } from "./components/liquid/Glass";
 import { LiquidScene } from "./components/liquid/Scene";
 import { IconDefs } from "./components/FileIcon";
 import { ConfirmDialog, PromptDialog, Toasts, TransferQuestions } from "./components/Dialogs";
@@ -96,7 +97,8 @@ function useAppearance() {
       }
     };
     void api.startupPaths().then(open).catch(() => undefined);
-    const off = listen<string[]>("open-paths", (e) => open(e.payload));
+    // on the window itself: the plain `listen` also hears events meant for other windows
+    const off = getCurrentWindow().listen<string[]>("open-paths", (e) => open(e.payload));
     return () => void off.then((f) => f());
   }, []);
   useEffect(() => {
@@ -108,6 +110,7 @@ function useAppearance() {
     root.dataset.glass = String(glass && !liquid && (appearance?.transparency ?? true));
     const color = accent === "system" ? (appearance?.accent ?? "#0a84ff") : accent;
     root.style.setProperty("--accent-rgb", hexToRgb(color));
+    lookChanged();
     void getCurrentWindow().setTheme(theme === "system" ? null : theme);
     // native (shell) context menus follow the app theme
     void api.setMenuTheme(dark ? "dark" : "light").catch(() => undefined);
@@ -117,6 +120,7 @@ function useAppearance() {
     root.dataset.palette = palette;
     if (folderColor === "accent") root.style.removeProperty("--folder-base");
     else root.style.setProperty("--folder-base", folderColor);
+    lookChanged();
   }, [palette, folderColor]);
   useEffect(() => {
     document.documentElement.dataset.material = material;
@@ -140,6 +144,7 @@ export default function App() {
   const panesRef = useRef<HTMLDivElement>(null);
   const dropHint = useFileDrop();
   useEffect(() => installWheelZoom(), []);
+  useEffect(() => listenTabDrops(), []);
   // only the first window looks for updates
   useEffect(() => (getCurrentWindow().label === "main" ? startUpdateChecks() : undefined), []);
 

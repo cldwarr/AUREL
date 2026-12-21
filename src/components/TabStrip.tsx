@@ -1,16 +1,14 @@
 import { Plus, X } from "lucide-react";
-import { memo, useRef, useState, type DragEvent } from "react";
-import { dropOp, transfer } from "../actions";
+import { memo, useRef } from "react";
 import { basename, isVirtual, virtualLabel } from "../lib/path";
 import { folderGlyphOf, labelForPath } from "../state/system";
-import { useUi } from "../state/ui";
+import { reportError, useUi } from "../state/ui";
 import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/workspace";
-import { DRAG_MIME, readDrag } from "./dnd";
+import { beginTabDrag, tabToNewWindow, useTabSlot } from "../tabDrag";
 import { FolderIcon, FolderSymbol, useFolderColor } from "./FileIcon";
 
 import { t as tr } from "../i18n";
 import { Glass } from "./liquid/Glass";
-const TAB_MIME = "application/x-aurel-tab";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -56,8 +54,7 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
   const active = useWorkspace((s) => s.panes[pane].active);
   const w = useWorkspace.getState;
   const openMenu = useUi((s) => s.openMenu);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
-  const hoverTimer = useRef<number>(undefined);
+  const dropIndex = useTabSlot((s) => (s.slot?.pane === pane ? s.slot.index : null));
   // tabs present when the strip first rendered do not animate in (app start, pane switch)
   const seen = useRef<Set<string> | null>(null);
   if (!seen.current) seen.current = new Set(tabs.map((t) => t.id));
@@ -70,41 +67,6 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
     return now - born.current.get(id)! < 320;
   };
 
-  const onTabDragOver = (e: DragEvent, i: number, t: Tab) => {
-    if (e.dataTransfer.types.includes(TAB_MIME)) {
-      e.preventDefault();
-      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      setDropIndex(e.clientX < r.left + r.width / 2 ? i : i + 1);
-    } else if (e.dataTransfer.types.includes(DRAG_MIME)) {
-      // dragging files over a tab: activate it after a short hover (spring-loading)
-      e.preventDefault();
-      if (t.id !== active && !hoverTimer.current) {
-        hoverTimer.current = window.setTimeout(() => {
-          w().activateTab(pane, t.id);
-          hoverTimer.current = undefined;
-        }, 550);
-      }
-    }
-  };
-
-  const onTabDrop = (e: DragEvent, t: Tab) => {
-    e.preventDefault();
-    clearTimeout(hoverTimer.current);
-    hoverTimer.current = undefined;
-    const tabData = e.dataTransfer.getData(TAB_MIME);
-    if (tabData) {
-      const { pane: from, id } = JSON.parse(tabData) as { pane: PaneId; id: string };
-      const to = dropIndex ?? tabs.length;
-      setDropIndex(null);
-      if (from === pane) w().moveTab(pane, id, to);
-      else w().moveTabToPane(from, id, pane, to);
-      return;
-    }
-    const files = readDrag(e.dataTransfer);
-    const dest = currentPath(t);
-    if (files && dest && !isVirtual(dest)) void transfer(dropOp(files.paths, dest, e), files.paths, dest, pane);
-  };
-
   const menu = (e: React.MouseEvent, t: Tab) => {
     e.preventDefault();
     openMenu({
@@ -114,6 +76,7 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
         { id: "new", label: tr("New Tab"), shortcut: "Ctrl+T", run: () => w().newTab(pane, currentPath(t)) },
         { id: "dup", label: tr("Duplicate Tab"), run: () => w().duplicateTab(pane, t.id) },
         { id: "move", label: pane === "left" ? tr("Move to Right Pane") : tr("Move to Left Pane"), run: () => w().moveTabToPane(pane, t.id, pane === "left" ? "right" : "left") },
+        { id: "window", label: tr("Move to New Window"), disabled: tabs.length < 2 && !w().dual, run: () => void tabToNewWindow(pane, t).catch((e) => reportError(e, tr("Move tab"))) },
         { id: "s", label: "", separator: true },
         { id: "close", label: tr("Close Tab"), shortcut: "Ctrl+W", run: () => closeTabAnimated(pane, t.id) },
         {
@@ -130,9 +93,9 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
   return (
     <div
       className="tabstrip"
+      data-strip={pane}
       data-tauri-drag-region
       onDoubleClick={(e) => e.target === e.currentTarget && w().newTab(pane, currentPath(tabs.find((t) => t.id === active)!))}
-      onDragLeave={() => setDropIndex(null)}
     >
       {tabs.map((t, i) => (
         <div
@@ -143,17 +106,7 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
           onMouseDown={(e) => e.button === 0 && w().activateTab(pane, t.id)}
           onAuxClick={(e) => e.button === 1 && closeTabAnimated(pane, t.id)}
           onContextMenu={(e) => menu(e, t)}
-          draggable
-          onDragStart={(e) => {
-            e.dataTransfer.setData(TAB_MIME, JSON.stringify({ pane, id: t.id }));
-            e.dataTransfer.effectAllowed = "move";
-          }}
-          onDragOver={(e) => onTabDragOver(e, i, t)}
-          onDragLeave={() => {
-            clearTimeout(hoverTimer.current);
-            hoverTimer.current = undefined;
-          }}
-          onDrop={(e) => onTabDrop(e, t)}
+          onPointerDown={(e) => beginTabDrag(e, pane, t, tabTitle(t))}
           title={currentPath(t)}
           data-glass-host=""
         >

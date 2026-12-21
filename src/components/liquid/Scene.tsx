@@ -5,7 +5,7 @@ import { useSettings } from "../../state/settings";
 import { useListing } from "../../state/listing";
 import { useSelection } from "../../state/selection";
 import { useWorkspace } from "../../state/workspace";
-import { glassBehindChanged, useIsLiquid } from "./Glass";
+import { glassBehindChanged, lookChanged, useIsLiquid } from "./Glass";
 
 /** Brightness (0–1) of a picture: of its top strip, where the toolbar lies, and of all of it. */
 function brightness(img: HTMLImageElement): [number, number] | null {
@@ -45,6 +45,10 @@ export function LiquidScene() {
   const scene = useSettings((s) => s.liquidScene);
   const [wallpaper, setWallpaper] = useState<string | null>(null);
   const [veil, setVeil] = useState<React.CSSProperties>();
+  useEffect(() => {
+    document.documentElement.dataset.scene = scene;
+    lookChanged();
+  }, [scene]);
   useEffect(() => {
     if (!on || scene !== "desktop") return;
     let live = true;

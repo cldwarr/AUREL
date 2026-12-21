@@ -9,7 +9,7 @@ mod watch;
 
 use state::{AppState, Pending};
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub fn run() {
     tracing_subscriber::fmt()
@@ -59,8 +59,14 @@ pub fn run() {
                 if let Ok(h) = window.hwnd() {
                     aurel_win::preview::destroy(aurel_win::hwnd_from_raw(h.0 as isize));
                 }
+                let state = window.app_handle().state::<AppState>();
+                state.watchers.unwatch_window(window.label());
+                if window.label() == "main" {
+                    // another window keeps the session from now on
+                    let _ = window.app_handle().emit("main-closed", ());
+                }
                 if window.app_handle().webview_windows().is_empty() {
-                    window.app_handle().state::<AppState>().transfers.cancel_all();
+                    state.transfers.cancel_all();
                 }
             }
         })
@@ -147,6 +153,10 @@ pub fn run() {
             commands::transfer::transfer_cancel,
             commands::transfer::transfer_list,
             commands::window::new_window,
+            commands::window::tab_ghost_show,
+            commands::window::tab_ghost_hide,
+            commands::window::tab_drag_over,
+            commands::window::window_to_cursor,
             commands::window::app_ready,
             commands::window::set_backdrop,
             commands::window::thumb_cache_size,

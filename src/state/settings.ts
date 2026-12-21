@@ -3,8 +3,8 @@ import { create } from "zustand";
 export type ViewMode = "icons" | "list" | "details" | "columns" | "gallery";
 export type ThemeChoice = "system" | "light" | "dark";
 /** Colour scheme on top of light / dark (see tokens.css). */
-export type Palette = "default" | "graphite" | "midnight" | "sand" | "forest" | "rose" | "oled";
-export type LiquidSceneId = "silver" | "aurora" | "ocean" | "dusk" | "accent" | "desktop";
+export type Palette = "default" | "graphite" | "midnight" | "slate" | "sand" | "forest" | "lagoon" | "lavender" | "rose" | "oled";
+export type LiquidSceneId = "silver" | "pearl" | "mist" | "linen" | "graphite" | "aurora" | "ocean" | "dusk" | "accent" | "desktop";
 export type ColumnId = "name" | "modified" | "kind" | "size" | "created" | "attrs" | "location";
 
 export interface ColumnConfig {
@@ -163,6 +163,11 @@ export const useSettings = create<SettingsStore>((set) => ({
   set: (patch) => set(patch),
   reset: () => set(defaults),
 }));
+
+// another AUREL window changed the settings: follow it
+window.addEventListener("storage", (e) => {
+  if (e.key === KEY && e.newValue) useSettings.setState(load());
+});
 
 let saveTimer: number | undefined;
 useSettings.subscribe((s) => {

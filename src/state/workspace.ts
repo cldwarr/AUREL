@@ -1,3 +1,5 @@
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow, Window } from "@tauri-apps/api/window";
 import { create } from "zustand";
 import type { SearchFilters } from "../lib/searchFilters";
 import { settings, type ViewMode } from "./settings";
@@ -52,6 +54,36 @@ export function makeTab(path: string, view?: ViewMode): Tab {
 export const currentPath = (t: Tab) => t.history[t.index];
 
 const SESSION_KEY = "aurel.session.v1";
+const TAB_KEY = "aurel.tab.";
+
+/** Leaves a tab for a window that is about to open; that window finds it under the returned key. */
+export function handOffTab(tab: Tab): string {
+  const key = crypto.randomUUID();
+  localStorage.setItem(TAB_KEY + key, JSON.stringify(tab));
+  return key;
+}
+
+function handedTab(): Tab | null {
+  const key = new URLSearchParams(location.search).get("tab");
+  const raw = key && localStorage.getItem(TAB_KEY + key);
+  if (!raw) return null;
+  localStorage.removeItem(TAB_KEY + key);
+  try {
+    return { ...(JSON.parse(raw) as Tab), id: tabId() };
+  } catch {
+    return null;
+  }
+}
+
+function saved(raw: string | null): WorkspaceState | null {
+  if (!raw) return null;
+  try {
+    const s = JSON.parse(raw) as WorkspaceState;
+    return s.panes?.left?.tabs?.length && s.panes?.right?.tabs?.length ? { ...s, closed: [] } : null;
+  } catch {
+    return null;
+  }
+}
 
 function initial(startPath: string): WorkspaceState {
   const fresh: WorkspaceState = {
@@ -70,17 +102,17 @@ function initial(startPath: string): WorkspaceState {
     closed: [],
     splitRatio: 0.5,
   };
+  // this window's own tabs, when the page is loaded again (a language change)
+  const own = saved(sessionStorage.getItem(SESSION_KEY));
+  if (own) return own;
+  const handed = handedTab();
+  if (handed) {
+    const other = makeTab(currentPath(handed));
+    return { ...fresh, panes: { left: { id: "left", tabs: [handed], active: handed.id }, right: { id: "right", tabs: [other], active: other.id } } };
+  }
   const explicit = new URLSearchParams(location.search).get("path");
   if (explicit || !settings().restoreSession) return fresh;
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return fresh;
-    const s = JSON.parse(raw) as WorkspaceState;
-    if (!s.panes?.left?.tabs?.length || !s.panes?.right?.tabs?.length) return fresh;
-    return { ...s, closed: [] };
-  } catch {
-    return fresh;
-  }
+  return saved(localStorage.getItem(SESSION_KEY)) ?? fresh;
 }
 
 interface WorkspaceStore extends WorkspaceState {
@@ -97,6 +129,10 @@ interface WorkspaceStore extends WorkspaceState {
   cycleTab: (pane: PaneId, delta: number) => void;
   moveTab: (pane: PaneId, id: string, toIndex: number) => void;
   moveTabToPane: (from: PaneId, id: string, to: PaneId, toIndex?: number) => void;
+  /** Puts a tab from another window in, and shows it. */
+  insertTab: (pane: PaneId, tab: Tab, index: number) => void;
+  /** Takes a tab out for good (it lives on in another window). True when it was the window's last one. */
+  detachTab: (pane: PaneId, id: string) => boolean;
   updateTab: (pane: PaneId, id: string, patch: Partial<Tab>) => void;
   setActivePane: (pane: PaneId) => void;
   toggleDual: () => void;
@@ -230,6 +266,36 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       };
     });
   },
+  insertTab: (pane, tab, index) =>
+    set((s) => {
+      const own = { ...tab, id: tabId() };
+      return {
+        ...patchPane(s, pane, (p) => {
+          const tabs = [...p.tabs];
+          tabs.splice(index, 0, own);
+          return { ...p, tabs, active: own.id };
+        }),
+        activePane: pane,
+      };
+    }),
+  detachTab: (pane, id) => {
+    const s = get();
+    const p = s.panes[pane];
+    const at = p.tabs.findIndex((t) => t.id === id);
+    if (at < 0) return false;
+    if (p.tabs.length > 1) {
+      const tabs = p.tabs.filter((t) => t.id !== id);
+      const active = p.active === id ? tabs[Math.min(at, tabs.length - 1)].id : p.active;
+      set(patchPane(s, pane, (pp) => ({ ...pp, tabs, active })));
+      return false;
+    }
+    if (!s.dual) return true;
+    // the other pane takes the whole window
+    const rest = makeTab(currentPath(p.tabs[0]));
+    const left = { ...(pane === "left" ? s.panes.right : s.panes.left), id: "left" as const };
+    set({ panes: { left, right: { id: "right", tabs: [rest], active: rest.id } }, dual: false, activePane: "left" });
+    return false;
+  },
   updateTab: (pane, id, patch) =>
     set((s) => patchPane(s, pane, (p) => ({ ...p, tabs: p.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))),
   setActivePane: (pane) => set((s) => (s.activePane === pane ? {} : { activePane: pane })),
@@ -237,13 +303,27 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   setSplitRatio: (r) => set({ splitRatio: Math.min(0.8, Math.max(0.2, r)) }),
 }));
 
+/** One window keeps the session for the next start: the main one, or any other once that is closed. */
+let keeper = getCurrentWindow().label === "main";
+if (!keeper) {
+  const take = () => {
+    keeper = true;
+    save();
+  };
+  void Window.getByLabel("main").then((w) => !w && take());
+  void listen("main-closed", take);
+}
+function save() {
+  const { panes, activePane, dual, splitRatio } = useWorkspace.getState();
+  const raw = JSON.stringify({ panes, activePane, dual, splitRatio, closed: [] });
+  sessionStorage.setItem(SESSION_KEY, raw);
+  if (keeper) localStorage.setItem(SESSION_KEY, raw);
+}
+
 let sessionTimer: number | undefined;
-useWorkspace.subscribe((s) => {
+useWorkspace.subscribe(() => {
   clearTimeout(sessionTimer);
-  sessionTimer = window.setTimeout(() => {
-    const { panes, activePane, dual, splitRatio } = s;
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ panes, activePane, dual, splitRatio, closed: [] }));
-  }, 300);
+  sessionTimer = window.setTimeout(save, 300);
 });
 
 export const ws = () => useWorkspace.getState();

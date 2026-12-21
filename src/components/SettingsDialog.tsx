@@ -16,14 +16,21 @@ import { Range, Segmented, Switch } from "./liquid/controls";
 const PALETTES: [Palette, string][] = [
   ["default", tr("Standard")],
   ["graphite", tr("Graphite")],
+  ["slate", tr("Slate")],
   ["midnight", tr("Midnight")],
+  ["oled", tr("Contrast")],
   ["sand", tr("Sand")],
   ["forest", tr("Forest")],
+  ["lagoon", tr("Lagoon")],
+  ["lavender", tr("Lavender")],
   ["rose", tr("Rose")],
-  ["oled", tr("Contrast")],
 ];
 const SCENES: [LiquidSceneId, string][] = [
   ["silver", tr("Silver")],
+  ["pearl", tr("Pearl")],
+  ["mist", tr("Mist")],
+  ["linen", tr("Linen")],
+  ["graphite", tr("Graphite")],
   ["aurora", tr("Aurora")],
   ["ocean", tr("Ocean")],
   ["dusk", tr("Dusk")],

@@ -123,8 +123,8 @@ Installers are signed; the app accepts only updates signed with the key whose pu
   decimal comma in sizes. Settings → Language (Like Windows / English / Русский); the window reloads.
   Missing translations are collected in `window.__i18nMissing` in dev builds (empty after going through the views).
 - **Liquid Glass** (Settings → Window material → Liquid Glass): toolbar, tabs, address bar, search field, status pill, menus,
-  dialogs, Quick Look, toasts, switches and sliders are real refracting glass drawn in WebGL2. Backgrounds: Silver, Aurora,
-  Ocean, Dusk, Accent or the desktop wallpaper (its brightness is measured and a veil keeps text readable in either theme).
+  dialogs, Quick Look, toasts, switches and sliders are real refracting glass drawn in WebGL2. Backgrounds: Silver, Pearl,
+  Mist, Linen, Graphite, Aurora, Ocean, Dusk, Accent or the desktop wallpaper (its brightness is measured and a veil keeps text readable in either theme).
   "Glass clarity" frosts the glass. Our side is `src/components/liquid/` and `src/styles/liquid.css`; the optics are in `Glass.tsx`.
   - The engine in `src/components/liquid-glass/` is an unmodified copy of Liquid Glass UI by Bilal Abdullah Gürşen
     (MIT, licence beside it; https://github.com/bilalgursen/liquid-glass). Do not edit it: customise through props.
@@ -133,6 +133,14 @@ Installers are signed; the app accepts only updates signed with the key whose pu
     tells it that the page under the glass changed.
   - Checked on screen: light and dark, silver / aurora / dusk / wallpaper, menu, dialogs, Settings, Quick Look, batch rename,
     search bar, toast, dual pane; Transparent, Mica and Solid keep their look. Checked in a build with embedded assets (CSP).
+  - A held lens or slider shows one solid colour, which the kit reads from CSS: `--lg-mid` (toolbar) and `--lg-pane` (dialogs).
+    Every new background needs its `--lg-mid`. The lens is made again on a theme change (`lookChanged`).
+- **Tab dragging** (`src/tabDrag.ts`, pointer events): reorder, to the other pane, out into a new window, into another AUREL
+  window. A native layered window carries the picture (`crates/aurel-win/src/ghost.rs`). The other window confirms before the tab
+  leaves this one, so a tab is never lost. Checked with the real mouse on one monitor (tearing off, merging back) and with
+  simulated input (order, Escape, other pane, no answer). Not checked: monitors with different scaling.
+- **Several windows:** the main window keeps the session; when it is closed another one takes over. Settings follow in all windows.
+- **Colour schemes:** ten (`themes.css`).
 - **Quick open** (Ctrl+K, or ⌘ in the title bar): one field for open tabs, places, recent items, commands, typed paths and files
   from Everything or the AUREL index. Enter opens; Ctrl+Enter opens a new tab or shows the file in its folder.
 - **Breadcrumbs:** when the path is too long its first folders move into a "…" menu.
