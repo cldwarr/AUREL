@@ -116,6 +116,7 @@ pub fn drives() -> Vec<Drive> {
 #[cfg(test)]
 mod tests {
     #[test]
+    #[ignore = "needs an interactive Windows desktop (shell, Recycle Bin, DWM); run locally with --include-ignored"]
     fn has_system_drive_and_known_folders() {
         let d = super::drives();
         assert!(d.iter().any(|d| d.letter == 'C' && d.ready && d.total > 0));

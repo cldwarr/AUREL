@@ -158,6 +158,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "needs an interactive Windows desktop (shell, Recycle Bin, DWM); run locally with --include-ignored"]
     fn extracts_icon_png() {
         crate::com::init_sta();
         let windir = std::env::var("SystemRoot").unwrap();

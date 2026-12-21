@@ -214,6 +214,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "needs an interactive Windows desktop (shell, Recycle Bin, DWM); run locally with --include-ignored"]
     fn recycle_and_restore_roundtrip() {
         crate::com::init_sta();
         let t = tempfile::tempdir().unwrap();

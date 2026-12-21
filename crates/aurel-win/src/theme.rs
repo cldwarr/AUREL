@@ -77,6 +77,7 @@ pub fn windows_build() -> u32 {
 #[cfg(test)]
 mod tests {
     #[test]
+    #[ignore = "needs an interactive Windows desktop (shell, Recycle Bin, DWM); run locally with --include-ignored"]
     fn reads_appearance() {
         let a = super::appearance();
         assert!(a.accent.starts_with('#') && a.accent.len() == 7);

@@ -10,7 +10,7 @@ management on the real file system. Architecture and Windows-API decisions: [`do
 npm install                 # once
 npm run app                 # dev window with hot reload (Vite on :1420 + cargo run)
 npx tauri build             # release exe + NSIS / MSI installers in target/release/bundle
-cargo test --workspace      # Rust unit + integration tests
+cargo test --workspace -- --include-ignored   # all Rust tests (the ignored ones need a desktop session / touch the clipboard)
 npx tsc -p tsconfig.json    # frontend type check
 ```
 
