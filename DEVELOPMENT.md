@@ -26,6 +26,8 @@ Installers are signed; the app accepts only updates signed with the key whose pu
   installed copies can't be updated any more (they would need a manual reinstall with a new key).
 - **One-time GitHub setup:** repository → Settings → Secrets and variables → Actions → New repository secret
   `TAURI_SIGNING_PRIVATE_KEY` = the contents of that file.
+- **CI notes:** tests that need an interactive desktop are `#[ignore]`d on the runner; tauri-action's TOML parser
+  rejects a BOM at the start of `Cargo.toml`.
 - **Publishing a version:** `npm run release -- 0.2.1` (clean working tree) sets the version in `tauri.conf.json`,
   `package.json` and `Cargo.toml`, commits, tags `v0.2.1` and pushes. `.github/workflows/release.yml` then runs the
   tests, builds and signs the installer and publishes the release with `latest.json`.
@@ -128,7 +130,9 @@ Installers are signed; the app accepts only updates signed with the key whose pu
   rubber-band selection instead of grabbing a row. Verified (hit test lands on the background).
 - **Updates** (`src/updater.ts`): Settings → Updates shows the version, "Check Now", "Update and Restart" with download
   progress, and "Check for updates automatically". Installing while copies are running asks first. Verified: signed
-  0.2.0 build installed per-user and started; the update check itself needs a published release (none yet).
+  0.2.0 build installed per-user and started; release v0.2.2 published by the workflow with `latest.json`
+  (`windows-x86_64-nsis` → `AUREL_0.2.2_x64-setup.exe`), signed with the key whose public half is in the app
+  (key ids match).
 - Each pane is wrapped in an error boundary, so a crash shows a message in that pane instead of a blank window.
 
 ## Outstanding (in priority order)
