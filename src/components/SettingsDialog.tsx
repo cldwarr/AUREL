@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { checkForUpdates, installUpdate, useUpdates } from "../updater";
 import { api } from "../ipc/api";
 import { formatSize } from "../lib/format";
 import { folderPalette } from "../lib/folderColors";
@@ -42,6 +43,50 @@ function EverythingSection() {
   );
 }
 
+function UpdatesSection() {
+  const s = useSettings();
+  const u = useUpdates();
+  const busy = u.status === "checking" || u.status === "downloading" || u.status === "installing";
+  const line =
+    u.status === "checking"
+      ? tr("Checking…")
+      : u.status === "available"
+        ? tr("Version {version} is available.", { version: u.latest ?? "" })
+        : u.status === "downloading"
+          ? u.progress === null
+            ? tr("Downloading…")
+            : tr("Downloading… {percent}%", { percent: Math.round(u.progress * 100) })
+          : u.status === "installing"
+            ? tr("Installing…")
+            : u.status === "upToDate"
+              ? tr("You have the latest version.")
+              : u.status === "error"
+                ? tr("Couldn't check for updates: {error}", { error: u.error ?? "" })
+                : tr("Updates come from the releases on GitHub.");
+  return (
+    <section>
+      <h3>{tr("Updates")}</h3>
+      <div className="set-row">
+        <div className="grow">
+          <div>{tr("AUREL {version}", { version: u.current })}</div>
+          <div className="muted small">{line}</div>
+          {u.status === "available" && u.notes && <div className="muted small update-notes">{u.notes}</div>}
+        </div>
+        {u.status === "available" || u.status === "downloading" || u.status === "installing" ? (
+          <button className="btn primary" disabled={busy} onClick={() => void installUpdate()}>
+            {tr("Update and Restart")}
+          </button>
+        ) : (
+          <button className="btn" disabled={busy} onClick={() => void checkForUpdates(true)}>
+            {tr("Check Now")}
+          </button>
+        )}
+      </div>
+      <Toggle checked={s.autoUpdate} onChange={(v) => s.set({ autoUpdate: v })} label={tr("Check for updates automatically")} hint={tr("At start and every 6 hours. Updates are only installed when you say so.")} />
+    </section>
+  );
+}
+
 function ThumbCacheRow() {
   const [size, setSize] = useState<number | null>(null);
   useEffect(() => {
@@ -80,6 +125,7 @@ export function SettingsDialog() {
   const setUi = useUi((s) => s.set);
   const s = useSettings();
   const appearance = useSystem((st) => st.appearance);
+  const version = useUpdates((u) => u.current);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setUi({ settingsOpen: false });
@@ -250,11 +296,12 @@ export function SettingsDialog() {
             <ThumbCacheRow />
           </section>
           <EverythingSection />
+          <UpdatesSection />
           <div className="settings-foot">
             <button className="btn" onClick={() => s.reset()}>
               {tr("Restore Defaults")}
             </button>
-            <span className="muted small">{tr("AUREL 0.1.0")}</span>
+            <span className="muted small">AUREL {version}</span>
           </div>
         </div>
       </div>

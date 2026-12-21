@@ -1,7 +1,7 @@
 //! Thumbnails kept on disk between launches, so big photo and video folders don't regenerate
 //! them every time AUREL starts.
 //!
-//! * Location: `%LOCALAPPDATA%\AUREL\thumbs\<2 hex>\<sha256>.png`.
+//! * Location: the app's cache folder (`%LOCALAPPDATA%\app.aurel.files\thumbs\<2 hex>\<sha256>.png`).
 //! * Key: path (case-insensitive), pixel size and the file's modification time, so an edited file
 //!   gets a fresh thumbnail and the stale one ages out.
 //! * Size is capped; when the cap is passed, the least recently used files are removed down to
@@ -22,8 +22,7 @@ pub struct DiskCache {
 }
 
 impl DiskCache {
-    pub fn new(cap: u64) -> Self {
-        let dir = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("AUREL").join("thumbs"));
+    pub fn new(dir: Option<PathBuf>, cap: u64) -> Self {
         Self { dir, cap, size: AtomicU64::new(0), evicting: AtomicBool::new(false) }
     }
 

@@ -17,10 +17,12 @@ pub fn run() {
         .init();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .register_asynchronous_uri_scheme_protocol("thumb", thumbs::handle)
         .setup(|app| {
             aurel_win::com::init_sta(); // no-op if OLE is already initialized on the UI thread
-            let disk = Arc::new(diskcache::DiskCache::new(512 * 1024 * 1024));
+            let disk = Arc::new(diskcache::DiskCache::new(app.path().app_cache_dir().ok().map(|d| d.join("thumbs")), 512 * 1024 * 1024));
             disk.start();
             app.manage(AppState {
                 shell: aurel_win::com::StaPool::new("aurel-shell", 2),

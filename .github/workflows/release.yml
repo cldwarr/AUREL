@@ -1,0 +1,51 @@
+# Builds the signed Windows installer and publishes a GitHub release with `latest.json`,
+# which installed copies of AUREL read to offer the update (Settings → Updates).
+#
+# Start it with `npm run release -- 0.2.1` (bumps the version, tags v0.2.1 and pushes).
+# Needs the repository secret TAURI_SIGNING_PRIVATE_KEY: the contents of the private key
+# created with `tauri signer generate` (kept outside the repository). If the key has a
+# password, also set TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - run: npm ci
+
+      - name: Test
+        run: cargo test --workspace
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: AUREL ${{ github.ref_name }}
+          releaseBody: "Install: download AUREL_*_x64-setup.exe below. Installed copies update themselves (Settings → Updates)."
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

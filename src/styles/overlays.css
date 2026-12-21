@@ -658,6 +658,12 @@
 }
 
 /* ================= Settings: colour schemes, folder colour ================= */
+.update-notes {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  max-height: 90px;
+  overflow: auto;
+}
 .set-row.stack {
   flex-direction: column;
   align-items: stretch;

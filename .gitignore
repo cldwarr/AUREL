@@ -21,3 +21,6 @@ Thumbs.db
 .env.*
 *.pem
 *.pfx
+
+# updater signing keys live outside the repo; never commit one
+*.key

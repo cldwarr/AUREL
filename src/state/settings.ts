@@ -55,6 +55,8 @@ export interface Settings {
   confirmPermanentDelete: boolean;
   /** Double-clicking a .zip browses it like a folder instead of opening the default app. */
   openZipAsFolder: boolean;
+  /** Look for new releases on GitHub at start and every 6 hours. */
+  autoUpdate: boolean;
   columnWidth: number;
   restoreSession: boolean;
   /** Use a running Everything (voidtools) for search and folder sizes. */
@@ -100,6 +102,7 @@ const defaults: Settings = {
   collapsed: {},
   confirmPermanentDelete: true,
   openZipAsFolder: true,
+  autoUpdate: true,
   columnWidth: 240,
   restoreSession: true,
   useEverything: true,

@@ -14,6 +14,25 @@ cargo test --workspace      # Rust unit + integration tests
 npx tsc -p tsconfig.json    # frontend type check
 ```
 
+### Releases and updates
+
+Installed copies update from GitHub Releases (`tauri-plugin-updater`): they read
+`https://github.com/cldwarr/AUREL/releases/latest/download/latest.json` at start (after 15 s) and every 6 hours,
+offer the update in a toast and in Settings → Updates, and install it only when the user clicks (the app restarts).
+Installers are signed; the app accepts only updates signed with the key whose public half is in
+`tauri.conf.json` (`plugins.updater.pubkey`).
+
+- **Signing key:** `%USERPROFILE%\.tauri\aurel-updater.key` (no password), never in the repository. Losing it means
+  installed copies can't be updated any more (they would need a manual reinstall with a new key).
+- **One-time GitHub setup:** repository → Settings → Secrets and variables → Actions → New repository secret
+  `TAURI_SIGNING_PRIVATE_KEY` = the contents of that file.
+- **Publishing a version:** `npm run release -- 0.2.1` (clean working tree) sets the version in `tauri.conf.json`,
+  `package.json` and `Cargo.toml`, commits, tags `v0.2.1` and pushes. `.github/workflows/release.yml` then runs the
+  tests, builds and signs the installer and publishes the release with `latest.json`.
+- **Local signed build + install for this machine:** `$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw
+  $HOME\.tauri\aurel-updater.key; npx tauri build`, then `.\scripts\install-local.ps1` (per-user install into
+  `%LOCALAPPDATA%\AUREL`, no administrator rights, starts AUREL).
+
 `AUREL_LOG=debug` enables backend logging. To inspect the UI of a running dev build, start it with
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` and attach any Chromium DevTools.
 
@@ -44,7 +63,7 @@ npx tsc -p tsconfig.json    # frontend type check
 | **Native drag-out** (`aurel-win/src/dragdrop.rs`) | shell `IDataObject` from PIDLs (`SHCreateShellItemArrayFromIDLists` → `BHID_DataObject`), drag image via `IDragSourceHelper`, `SHDoDragDrop` on the UI thread; returns copy / move / link | app: a real mouse drag of a file into Notepad opened it there; a drag onto a folder inside AUREL moved it on disk |
 | Drives | label, FS, free / total, 1.5 s timeout per volume (no hang on dead network drives) | app (This PC) |
 | **Archives** (`crates/aurel-archive`) | ZIP browsed like a folder (central directory parsed once and cached by path + size + mtime; names in UTF-8 or the OEM code page, e.g. CP866). Extract ZIP / 7z / TAR / .tar.gz / .tar.bz2 / .tar.xz: "Extract All" (new folder next to the archive, removed again on failure or cancel) or "Extract Here". Copy items out of a browsed ZIP. Create ZIP (Deflate, ZIP64 for big files) via `*.aurel-partial` + rename. Safety: entry paths cleaned (no `..`, absolute paths, drive letters, device names, forbidden characters), links never recreated, nothing overwritten (`create_new`, free names `name (2)`), free-space check, extraction stops when an archive unpacks to far more than it declares. Jobs run in the background and show in Transfers (cancel) | 8 tests (zip-slip, no overwrite, round trip with Cyrillic names, copy out, cancel leaves nothing, tar.gz with a symlink, 7z, name cleaning); app: opened a ZIP as a folder, extracted ZIP and tar.gz twice (`пример`, `пример (2)`), copied a folder out, opened a file from inside, compressed a folder → `src.zip` (rename started) |
-| **Disk thumbnail cache** (`src-tauri/src/diskcache.rs`) | `%LOCALAPPDATA%\AUREL\thumbs`, key = SHA-256 of path + size + mtime, 512 MB cap with LRU trimming to 80 %, atomic writes; icons stay memory-only. Settings shows the size and can clear it | app: 3 thumbnails written (5.7 KB), size shown in Settings |
+| **Disk thumbnail cache** (`src-tauri/src/diskcache.rs`) | app cache folder (`%LOCALAPPDATA%\app.aurel.files\thumbs`; not the install folder `%LOCALAPPDATA%\AUREL`), key = SHA-256 of path + size + mtime, 512 MB cap with LRU trimming to 80 %, atomic writes; icons stay memory-only. Settings shows the size and can clear it | app: 3 thumbnails written (5.7 KB), size shown in Settings |
 | **Shortcuts** (`shell::read_link`) | `IShellLinkW` read without `Resolve` (no searching, no UI). A shortcut to a folder opens inside AUREL; others run through the shell with their arguments; missing targets are reported; "Open File Location" | app: a .lnk to a folder navigated there |
 | **Properties of several items** | `SHMultiFileProperties` with the shell data object (shared with drag-out) | built; opens a native window, not clicked through |
 | **Retry as administrator** (`shell::elevated`) | after "Access denied" (delete, recycle, rename, new folder, and per item in the copy / move error dialog) the operation is redone by Windows' copy engine (`IFileOperation` + `FOFX_REQUIREELEVATION`): Windows shows UAC, AUREL itself never runs elevated, conflicts go to Windows' own dialog (no silent overwrite), protected-folder policy still applies | app: New folder in `C:\Program Files` → error toast with "Retry as Administrator"; the UAC path itself was not run (it needs the user's consent) |
@@ -107,6 +126,9 @@ npx tsc -p tsconfig.json    # frontend type check
   `entering` / `closing`.
 - **Details view:** rows end at the last column; the empty area to the right is background, so a drag there starts a
   rubber-band selection instead of grabbing a row. Verified (hit test lands on the background).
+- **Updates** (`src/updater.ts`): Settings → Updates shows the version, "Check Now", "Update and Restart" with download
+  progress, and "Check for updates automatically". Installing while copies are running asks first. Verified: signed
+  0.2.0 build installed per-user and started; the update check itself needs a published release (none yet).
 - Each pane is wrapped in an error boundary, so a crash shows a message in that pane instead of a blank window.
 
 ## Outstanding (in priority order)
@@ -119,7 +141,7 @@ npx tsc -p tsconfig.json    # frontend type check
 3. ACL / permissions view; ADS listing.
 4. MTP devices (phones/cameras) via the shell namespace.
 5. Productivity: tags, recent files / locations, duplicate finder.
-6. Release: signed installer, auto-updater, optional "open folders in AUREL" registration (opt-in and reversible; never replacing `explorer.exe` as the shell).
+6. Release: code-signing certificate for the installer (SmartScreen), optional "open folders in AUREL" registration (opt-in and reversible; never replacing `explorer.exe` as the shell).
 7. More languages (a new dictionary file in `src/i18n`; English and Russian exist).
 
 ## Known issues

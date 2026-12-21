@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { startUpdateChecks } from "./updater";
 import { useFileDrop } from "./nativeDrag";
 import { installWheelZoom } from "./zoom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -83,6 +84,8 @@ export default function App() {
   const panesRef = useRef<HTMLDivElement>(null);
   const dropHint = useFileDrop();
   useEffect(() => installWheelZoom(), []);
+  // only the first window looks for updates
+  useEffect(() => (getCurrentWindow().label === "main" ? startUpdateChecks() : undefined), []);
 
   useEffect(() => {
     void listenTransfers();
