@@ -5,6 +5,7 @@
 
 pub mod clipboard;
 pub mod com;
+pub mod dragdrop;
 pub mod everything;
 pub mod icons;
 pub mod menu;

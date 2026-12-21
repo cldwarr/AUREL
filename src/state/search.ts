@@ -25,6 +25,11 @@ export interface SearchResult {
 interface SearchStore {
   /** null until the first check */
   status: EverythingStatus | null;
+  /** Recent queries, newest first. */
+  history: string[];
+  remember: (query: string) => void;
+  forget: (query: string) => void;
+  clearHistory: () => void;
   byTab: Record<string, SearchResult>;
   refreshStatus: () => Promise<EverythingStatus | null>;
   run: (tabId: string, req: SearchRequest, opts?: { immediate?: boolean }) => void;
@@ -86,9 +91,39 @@ export function everythingReady(status: EverythingStatus | null = useSearch.getS
   return !!status?.available && status.dbLoaded && settings().useEverything;
 }
 
+const HISTORY_KEY = "aurel.searchHistory.v1";
+const HISTORY_MAX = 20;
+function loadHistory(): string[] {
+  try {
+    const h = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]");
+    return Array.isArray(h) ? h.filter((x) => typeof x === "string").slice(0, HISTORY_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+const saveHistory = (h: string[]) => localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
+
 export const useSearch = create<SearchStore>((set, get) => ({
   status: null,
   byTab: {},
+  history: loadHistory(),
+
+  remember(query) {
+    const q = query.trim();
+    if (q.length < 2) return;
+    const history = [q, ...get().history.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, HISTORY_MAX);
+    set({ history });
+    saveHistory(history);
+  },
+  forget(query) {
+    const history = get().history.filter((x) => x !== query);
+    set({ history });
+    saveHistory(history);
+  },
+  clearHistory() {
+    set({ history: [] });
+    saveHistory([]);
+  },
 
   async refreshStatus() {
     try {

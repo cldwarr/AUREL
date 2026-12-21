@@ -14,6 +14,7 @@ import { useWorkspace, type PaneId, type Tab } from "../state/workspace";
 import { useIsCut, useItemHandlers } from "./interactions";
 import { RenameField } from "./RenameField";
 
+import { t } from "../i18n";
 /** Ancestor folder listings (cached per path while the view is open). */
 function useAncestorListing(path: string, version: number) {
   const [items, setItems] = useState<FileItem[] | null>(null);
@@ -62,6 +63,8 @@ const ColItem = memo(function ColItem({
   const cut = useIsCut(item.path);
   return (
     <div
+      data-path={item.path}
+      data-drop-path={item.isDir ? item.path : undefined}
       className={`col-item${selected ? (active ? " selected" : " selected inactive") : ""}${focused ? " focused" : ""}${cut || item.hidden ? " dim" : ""}`}
       onMouseDown={onMouseDown}
       onDoubleClick={onDoubleClick}
@@ -169,6 +172,7 @@ export function ColumnView({ pane, tab, dir, items, active, version }: { pane: P
       ))}
       <div
         className="column current"
+        data-drop-path={dir}
         style={{ width }}
         onMouseDown={h.onBackgroundMouseDown}
         onContextMenu={h.onBackgroundContextMenu}
@@ -191,7 +195,7 @@ export function ColumnView({ pane, tab, dir, items, active, version }: { pane: P
               dragProps={{ draggable: true, onDragStart: (e: React.DragEvent) => h.onItemDragStart(e, it), ...h.folderDropProps(it) }}
             />
           ))}
-          {items.length === 0 && <div className="col-empty">Empty folder</div>}
+          {items.length === 0 && <div className="col-empty">{t("Empty folder")}</div>}
         </div>
         <div className="column-resize" onMouseDown={startResize} />
       </div>

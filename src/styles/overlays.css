@@ -505,3 +505,118 @@
   width: 220px;
   height: 220px;
 }
+
+/* ---------- batch rename ---------- */
+.dialog.batch-rename {
+  width: 640px;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  overflow: hidden;
+}
+.br-modes {
+  align-self: flex-start;
+  margin: 6px 0 12px;
+}
+.br-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.br-fields > label:not(.check),
+.br-row > label {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-md);
+}
+.br-fields .field {
+  margin: 0;
+}
+.br-row {
+  display: flex;
+  gap: 14px;
+}
+.br-row > label {
+  grid-template-columns: auto 72px;
+}
+.br-row > label:first-child {
+  grid-template-columns: 110px 72px;
+}
+.br-checks {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding-left: 120px;
+}
+.br-checks .check,
+.br-fields > .check {
+  margin: 0;
+}
+.br-fields > .check {
+  padding-left: 120px;
+}
+.br-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 120px;
+}
+.token {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--hover);
+  font-size: var(--fs-xs);
+}
+.token:hover {
+  background: var(--press);
+  color: var(--text);
+}
+.token code {
+  color: var(--accent);
+}
+.br-preview {
+  margin-top: 14px;
+  min-height: 120px;
+  max-height: 300px;
+  overflow-y: auto;
+  border-radius: var(--r-md);
+  background: var(--content);
+  border: 0.5px solid var(--separator);
+  padding: 4px 0;
+}
+.br-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.br-item.changed > span:nth-child(3) {
+  color: var(--text);
+  font-weight: 500;
+}
+.br-item.error > span:nth-child(3) {
+  color: var(--danger);
+}
+.br-item .warn {
+  color: var(--warning);
+}
+.br-more {
+  padding: 4px 12px;
+}
+.br-actions {
+  align-items: center;
+}
+.br-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.field.num {
+  width: 72px;
+}

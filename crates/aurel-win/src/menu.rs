@@ -76,14 +76,14 @@ pub enum MenuOutcome {
 
 const INTERNAL_VERBS: [&str; 6] = ["rename", "delete", "cut", "copy", "paste", "newfolder"];
 
-struct Pidl(*mut ITEMIDLIST);
+pub(crate) struct Pidl(pub(crate) *mut ITEMIDLIST);
 impl Drop for Pidl {
     fn drop(&mut self) {
         unsafe { ILFree(Some(self.0)) }
     }
 }
 
-fn err(e: windows::core::Error) -> FsError {
+pub(crate) fn err(e: windows::core::Error) -> FsError {
     FsError::new(ErrorKind::Shell, e.message())
 }
 

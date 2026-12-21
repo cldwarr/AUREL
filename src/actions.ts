@@ -17,6 +17,7 @@ import { confirmDialog, reportError, ui } from "./state/ui";
 import { visibleOf } from "./state/view";
 import { activeTabOf, currentPath, ws, type PaneId, type SortKey } from "./state/workspace";
 
+import { t } from "./i18n";
 /** Locally known clipboard state (to dim cut items). */
 export const useClip = create<{ paths: Set<string>; cut: boolean }>(() => ({ paths: new Set(), cut: false }));
 
@@ -52,10 +53,10 @@ export function openItem(item: FileItem, opts?: { newTab?: boolean; pane?: PaneI
     return;
   }
   if (item.ext === "lnk" || item.ext === "url") {
-    api.openPath(item.path).catch((e) => reportError(e, "Couldn't open"));
+    api.openPath(item.path).catch((e) => reportError(e, t("Couldn't open")));
     return;
   }
-  api.openPath(item.path).catch((e) => reportError(e, `Couldn't open “${item.name}”`));
+  api.openPath(item.path).catch((e) => reportError(e, t("Couldn't open “{name}”", { name: item.name })));
 }
 
 export function openSelection(newTab = false) {
@@ -93,9 +94,9 @@ export async function copySelection(cut: boolean) {
   try {
     await api.clipboardSet(paths, cut);
     useClip.setState({ paths: new Set(cut ? paths : []), cut });
-    if (!cut) ui().toast(`Copied ${plural(paths.length, "item")}`);
+    if (!cut) ui().toast(t("Copied {items}", { items: plural(paths.length, "item") }));
   } catch (e) {
-    reportError(e, "Clipboard");
+    reportError(e, t("Clipboard"));
   }
 }
 
@@ -104,7 +105,7 @@ export async function copyPaths(paths?: string[]) {
   const text = list.length ? list.join("\r\n") : ctx().path;
   try {
     await api.clipboardText(text);
-    ui().toast(list.length > 1 ? `Copied ${list.length} paths` : "Path copied");
+    ui().toast(list.length > 1 ? t("Copied {n} paths", { n: list.length }) : t("Path copied"));
   } catch (e) {
     reportError(e);
   }
@@ -117,7 +118,7 @@ export async function paste(dest?: string) {
   try {
     const clip = await api.clipboardGet();
     if (!clip || clip.paths.length === 0) {
-      ui().toast("Nothing to paste");
+      ui().toast(t("Nothing to paste"));
       return;
     }
     const op: OpKind = clip.cut ? "move" : "copy";
@@ -127,7 +128,7 @@ export async function paste(dest?: string) {
       await api.clipboardSet([], false).catch(() => undefined); // a cut can only be pasted once
     }
   } catch (e) {
-    reportError(e, "Paste");
+    reportError(e, t("Paste"));
   }
 }
 
@@ -136,14 +137,14 @@ export async function transfer(op: OpKind, sources: string[], dest: string, sele
   const valid = sources.filter((s) => !(op === "move" && parent(s) && samePath(parent(s)!, dest)));
   if (!valid.length) return;
   if (valid.some((s) => isWithin(dest, s))) {
-    ui().toast("A folder can't be copied into itself.", "error");
+    ui().toast(t("A folder can't be copied into itself."), "error");
     return;
   }
   if (op === "move" && (await api.needsConfirmation(valid))) {
     const ok = await confirmDialog({
-      title: "Move system items?",
-      message: "Some items are in a protected Windows folder. Moving them may break installed apps.",
-      confirmLabel: "Move",
+      title: t("Move system items?"),
+      message: t("Some items are in a protected Windows folder. Moving them may break installed apps."),
+      confirmLabel: t("Move"),
       danger: true,
     });
     if (!ok) return;
@@ -177,35 +178,35 @@ export async function deleteSelection(permanent: boolean, items?: FileItem[]) {
     if (permanent) {
       if (settings().confirmPermanentDelete || protectedItems) {
         const ok = await confirmDialog({
-          title: `Permanently delete ${what}?`,
+          title: t("Permanently delete {what}?", { what }),
           message: protectedItems
-            ? "These items are in a protected Windows folder. Deleting them may damage Windows or installed apps. This can't be undone."
-            : "This item will be deleted immediately. You can't undo this action.",
-          confirmLabel: "Delete",
+            ? t("These items are in a protected Windows folder. Deleting them may damage Windows or installed apps. This can't be undone.")
+            : t("This item will be deleted immediately. You can't undo this action."),
+          confirmLabel: t("Delete"),
           danger: true,
         });
         if (!ok) return;
       }
       await api.deletePermanent(paths);
-      ui().toast(`Deleted ${what}`);
+      ui().toast(t("Deleted {what}", { what }));
     } else {
       if (protectedItems) {
         const ok = await confirmDialog({
-          title: `Move ${what} to the Recycle Bin?`,
-          message: "These items are in a protected Windows folder. Removing them may break installed apps.",
-          confirmLabel: "Move to Recycle Bin",
+          title: t("Move {what} to the Recycle Bin?", { what }),
+          message: t("These items are in a protected Windows folder. Removing them may break installed apps."),
+          confirmLabel: t("Move to Recycle Bin"),
           danger: true,
         });
         if (!ok) return;
       }
       await api.recycle(paths);
       void sys().refreshBin();
-      ui().toast(`Moved ${what} to the Recycle Bin`, "info", { label: "Undo", run: () => void undoRecycle(paths) });
+      ui().toast(t("Moved {what} to the Recycle Bin", { what }), "info", { label: t("Undo"), run: () => void undoRecycle(paths) });
     }
     const dirs = new Set(paths.map((p) => parent(p) ?? ""));
     dirs.forEach((d) => refreshPath(d));
   } catch (e) {
-    reportError(e, "Delete");
+    reportError(e, t("Delete"));
   }
 }
 
@@ -222,12 +223,12 @@ async function undoRecycle(paths: string[]) {
         ids.push(it.id);
       }
     }
-    if (!ids.length) return ui().toast("Nothing to undo");
+    if (!ids.length) return ui().toast(t("Nothing to undo"));
     await api.recycleRestore(ids);
     void sys().refreshBin();
     new Set(paths.map((p) => parent(p) ?? "")).forEach((d) => refreshPath(d));
   } catch (e) {
-    reportError(e, "Undo");
+    reportError(e, t("Undo"));
   }
 }
 
@@ -246,7 +247,7 @@ export async function newFolder() {
     const created = await api.createFolder(path);
     await reloadAndSelect(tab.id, path, created, true);
   } catch (e) {
-    reportError(e, "New folder");
+    reportError(e, t("New folder"));
   }
 }
 
@@ -257,12 +258,13 @@ export async function newTextFile() {
     const created = await api.createFile(path, "New Text Document.txt");
     await reloadAndSelect(tab.id, path, created, true);
   } catch (e) {
-    reportError(e, "New file");
+    reportError(e, t("New file"));
   }
 }
 
 export function startRename() {
   const { tab, sel, selected } = ctx();
+  if (selected.length > 1) return ui().set({ batchRename: selected });
   const target = sel.focus && sel.selected.has(sel.focus) ? sel.focus : selected[0]?.path;
   if (target) ui().set({ renaming: { tab: tab.id, path: target } });
 }
@@ -277,7 +279,7 @@ export async function commitRename(tabId: string, item: FileItem, newName: strin
     await useListing.getState().load(tabId, dir, { soft: true });
     useSelection.getState().setMany(tabId, [renamed]);
   } catch (e) {
-    reportError(e, "Rename");
+    reportError(e, t("Rename"));
   }
 }
 
@@ -286,16 +288,16 @@ export async function commitRename(tabId: string, item: FileItem, newName: strin
 export function properties(path?: string) {
   const p = path ?? ctx().selected[0]?.path ?? ctx().path;
   if (isVirtual(p)) return;
-  api.properties(p).catch((e) => reportError(e, "Properties"));
+  api.properties(p).catch((e) => reportError(e, t("Properties")));
 }
 
 export function openWith(path?: string) {
   const p = path ?? ctx().selected.find((i) => !i.isDir)?.path;
-  if (p) api.openWith(p).catch((e) => reportError(e, "Open with"));
+  if (p) api.openWith(p).catch((e) => reportError(e, t("Open with")));
 }
 
 export function openInNewWindow(path?: string) {
-  api.newWindow(path ?? ctx().path).catch((e) => reportError(e, "New window"));
+  api.newWindow(path ?? ctx().path).catch((e) => reportError(e, t("New window")));
 }
 
 /* ---------------- view ---------------- */
@@ -314,7 +316,7 @@ export function setSort(key: SortKey, pane: PaneId = ws().activePane) {
 export function toggleHidden() {
   const s = useSettings.getState();
   s.set({ showHidden: !s.showHidden });
-  ui().toast(s.showHidden ? "Hidden items are hidden" : "Showing hidden items");
+  ui().toast(s.showHidden ? t("Hidden items are hidden") : t("Showing hidden items"));
 }
 
 export function toggleQuickLook() {
@@ -328,11 +330,11 @@ export function toggleQuickLook() {
 export function pinToSidebar(path: string) {
   const s = useSettings.getState();
   if (s.favorites.some((f) => resolveLink(f.path)?.toLowerCase() === path.toLowerCase())) {
-    ui().toast("Already in Favorites");
+    ui().toast(t("Already in Favorites"));
     return;
   }
   s.set({ favorites: [...s.favorites, { id: `pin:${Date.now()}`, path, label: basename(path) }] });
-  ui().toast(`Added “${basename(path)}” to Favorites`, "success");
+  ui().toast(t("Added “{name}” to Favorites", { name: basename(path) }), "success");
 }
 
 export function unpin(id: string) {

@@ -5,6 +5,7 @@ import { useSearch } from "../state/search";
 import { useSystem } from "../state/system";
 import { useUi } from "../state/ui";
 
+import { setLanguage, t as tr } from "../i18n";
 const ACCENTS = ["system", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#30d158", "#64d2ff", "#8e8e93"];
 
 /** Search & folder sizes through Everything (voidtools). */
@@ -15,15 +16,15 @@ function EverythingSection() {
     void useSearch.getState().refreshStatus();
   }, []);
   const state = !status?.available
-    ? "Not running. Start Everything (voidtools.com) to search all drives instantly and see folder sizes."
+    ? tr("Not running. Start Everything (voidtools.com) to search all drives instantly and see folder sizes.")
     : !status.dbLoaded
-      ? `Everything ${status.version} is building its index…`
-      : `Connected to Everything ${status.version}.` +
-        (status.folderSizes ? " Folder sizes are indexed." : " To see folder sizes, enable Everything → Options → Indexes → “Index folder size”.");
+      ? tr("Everything {version} is building its index…", { version: status.version })
+      : tr("Connected to Everything {version}.", { version: status.version }) +
+        (status.folderSizes ? tr(" Folder sizes are indexed.") : tr(" To see folder sizes, enable Everything → Options → Indexes → “Index folder size”."));
   return (
     <section>
-      <h3>Search</h3>
-      <Toggle checked={s.useEverything} onChange={(v) => s.set({ useEverything: v })} label="Use Everything for search and folder sizes" hint={state} />
+      <h3>{tr("Search")}</h3>
+      <Toggle checked={s.useEverything} onChange={(v) => s.set({ useEverything: v })} label={tr("Use Everything for search and folder sizes")} hint={state} />
     </section>
   );
 }
@@ -56,35 +57,51 @@ export function SettingsDialog() {
   if (!open) return null;
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && setUi({ settingsOpen: false })}>
-      <div className="dialog settings" role="dialog" aria-label="Settings">
+      <div className="dialog settings" role="dialog" aria-label={tr("Settings")}>
         <div className="settings-head">
-          <h2>Settings</h2>
+          <h2>{tr("Settings")}</h2>
           <button className="icon-btn" onClick={() => setUi({ settingsOpen: false })}>
             <X size={15} />
           </button>
         </div>
         <div className="settings-body">
           <section>
-            <h3>Appearance</h3>
+            <h3>{tr("Appearance")}</h3>
             <div className="set-row">
-              <div className="grow">Theme</div>
+              <div className="grow">{tr("Language")}</div>
               <div className="segmented text">
-                {(["system", "light", "dark"] as ThemeChoice[]).map((t) => (
-                  <button key={t} className={`seg${s.theme === t ? " on" : ""}`} onClick={() => s.set({ theme: t })}>
-                    {t[0].toUpperCase() + t.slice(1)}
+                {(
+                  [
+                    ["system", tr("Like Windows")],
+                    ["en", "English"],
+                    ["ru", "Русский"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button key={id} className={`seg${(s.language ?? "system") === id ? " on" : ""}`} onClick={() => id !== (s.language ?? "system") && setLanguage(id)}>
+                    {label}
                   </button>
                 ))}
               </div>
             </div>
             <div className="set-row">
-              <div className="grow">Accent color</div>
+              <div className="grow">{tr("Theme")}</div>
+              <div className="segmented text">
+                {(["system", "light", "dark"] as ThemeChoice[]).map((t) => (
+                  <button key={t} className={`seg${s.theme === t ? " on" : ""}`} onClick={() => s.set({ theme: t })}>
+                    {tr(t === "system" ? "Like Windows" : t === "light" ? "Light" : "Dark")}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="grow">{tr("Accent color")}</div>
               <div className="swatches">
                 {ACCENTS.map((a) => (
                   <button
                     key={a}
                     className={`swatch${s.accent === a ? " on" : ""}`}
                     style={{ background: a === "system" ? (appearance?.accent ?? "#0a84ff") : a }}
-                    title={a === "system" ? "Windows accent" : a}
+                    title={a === "system" ? tr("Windows accent") : a}
                     onClick={() => s.set({ accent: a })}
                   >
                     {a === "system" && <span className="swatch-auto">A</span>}
@@ -92,58 +109,78 @@ export function SettingsDialog() {
                 ))}
               </div>
             </div>
-            <Toggle
-              checked={s.glass}
-              onChange={(v) => s.set({ glass: v })}
-              label="Translucent sidebar"
-              hint={appearance && !appearance.transparency ? "Transparency effects are turned off in Windows settings." : "Uses Mica on Windows 11, Acrylic on Windows 10."}
-            />
+            <div className="set-row">
+              <div className="grow">
+                <div>{tr("Sidebar background")}</div>
+                <div className="muted small">
+                  {appearance && !appearance.transparency
+                    ? tr("Transparency effects are turned off in Windows settings.")
+                    : tr("Transparent shows the windows behind AUREL; Mica tints with the wallpaper.")}
+                </div>
+              </div>
+              <div className="segmented text">
+                {(
+                  [
+                    ["acrylic", tr("Transparent")],
+                    ["mica", tr("Mica")],
+                    ["solid", tr("Solid")],
+                  ] as const
+                ).map(([id, label]) => {
+                  const on = id === "solid" ? !s.glass : s.glass && s.material === id;
+                  return (
+                    <button key={id} className={`seg${on ? " on" : ""}`} onClick={() => s.set(id === "solid" ? { glass: false } : { glass: true, material: id })}>
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </section>
           <section>
-            <h3>Files</h3>
-            <Toggle checked={s.showHidden} onChange={(v) => s.set({ showHidden: v })} label="Show hidden items" />
+            <h3>{tr("Files")}</h3>
+            <Toggle checked={s.showHidden} onChange={(v) => s.set({ showHidden: v })} label={tr("Show hidden items")} />
             <Toggle
               checked={s.showSystem}
               onChange={(v) => s.set({ showSystem: v })}
-              label="Show protected operating system files"
-              hint="Hidden system files such as desktop.ini and pagefile.sys."
+              label={tr("Show protected operating system files")}
+              hint={tr("Hidden system files such as desktop.ini and pagefile.sys.")}
             />
-            <Toggle checked={s.showExtensions} onChange={(v) => s.set({ showExtensions: v })} label="Show file name extensions" />
-            <Toggle checked={s.foldersFirst} onChange={(v) => s.set({ foldersFirst: v })} label="Keep folders on top" />
+            <Toggle checked={s.showExtensions} onChange={(v) => s.set({ showExtensions: v })} label={tr("Show file name extensions")} />
+            <Toggle checked={s.foldersFirst} onChange={(v) => s.set({ foldersFirst: v })} label={tr("Keep folders on top")} />
             <Toggle
               checked={s.confirmPermanentDelete}
               onChange={(v) => s.set({ confirmPermanentDelete: v })}
-              label="Confirm permanent deletion"
-              hint="Moving to the Recycle Bin never asks; it can be undone."
+              label={tr("Confirm permanent deletion")}
+              hint={tr("Moving to the Recycle Bin never asks; it can be undone.")}
             />
           </section>
           <section>
-            <h3>Views</h3>
+            <h3>{tr("Views")}</h3>
             <div className="set-row">
-              <div className="grow">Default view for new tabs</div>
+              <div className="grow">{tr("Default view for new tabs")}</div>
               <select className="field select" value={s.defaultView} onChange={(e) => s.set({ defaultView: e.target.value as ViewMode })}>
-                <option value="icons">Icons</option>
-                <option value="list">List</option>
-                <option value="details">Details</option>
-                <option value="columns">Columns</option>
-                <option value="gallery">Gallery</option>
+                <option value="icons">{tr("Icons")}</option>
+                <option value="list">{tr("List")}</option>
+                <option value="details">{tr("Details")}</option>
+                <option value="columns">{tr("Columns")}</option>
+                <option value="gallery">{tr("Gallery")}</option>
               </select>
             </div>
             <div className="set-row">
-              <div className="grow">Icon size</div>
+              <div className="grow">{tr("Icon size")}</div>
               <input type="range" min={48} max={192} step={8} value={s.iconSize} onChange={(e) => s.set({ iconSize: Number(e.target.value) })} />
               <span className="muted tnum" style={{ width: 44, textAlign: "right" }}>
-                {s.iconSize}px
+                {s.iconSize}{tr("px")}
               </span>
             </div>
-            <Toggle checked={s.restoreSession} onChange={(v) => s.set({ restoreSession: v })} label="Restore tabs on startup" />
+            <Toggle checked={s.restoreSession} onChange={(v) => s.set({ restoreSession: v })} label={tr("Restore tabs on startup")} />
           </section>
           <EverythingSection />
           <div className="settings-foot">
             <button className="btn" onClick={() => s.reset()}>
-              Restore Defaults
+              {tr("Restore Defaults")}
             </button>
-            <span className="muted small">AUREL 0.1.0</span>
+            <span className="muted small">{tr("AUREL 0.1.0")}</span>
           </div>
         </div>
       </div>

@@ -9,6 +9,7 @@ import { useSelection, useTabSelection } from "../state/selection";
 import type { PaneId, Tab } from "../state/workspace";
 import { gridColumns, useItemHandlers } from "./interactions";
 
+import { t } from "../i18n";
 const THUMB = 72;
 
 export function GalleryView({ pane, tab, dir, items, active }: { pane: PaneId; tab: Tab; dir: string; items: FileItem[]; active: boolean }) {
@@ -54,7 +55,7 @@ export function GalleryView({ pane, tab, dir, items, active }: { pane: PaneId; t
             </div>
           </>
         ) : (
-          <div className="muted">Empty folder</div>
+          <div className="muted">{t("Empty folder")}</div>
         )}
       </div>
       <div
@@ -71,6 +72,8 @@ export function GalleryView({ pane, tab, dir, items, active }: { pane: PaneId; t
             return (
               <div
                 key={it.path}
+                data-path={it.path}
+                data-drop-path={it.isDir ? it.path : undefined}
                 className={`gthumb${selected ? " selected" : ""}`}
                 style={{ transform: `translateX(${v.start}px)`, width: THUMB + 4 }}
                 onMouseDown={(e) => h.onItemMouseDown(e, it)}

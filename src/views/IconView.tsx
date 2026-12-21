@@ -39,6 +39,8 @@ const Cell = memo(function Cell({
   const glyph = item.isDir ? (knownIdOf(item.path) as FolderGlyph) : undefined;
   return (
     <div
+      data-path={item.path}
+      data-drop-path={item.isDir ? item.path : undefined}
       className={`icell${selected ? " selected" : ""}${focused ? " focused" : ""}${cut || item.hidden ? " dim" : ""}`}
       style={{ width }}
       onMouseDown={(e) => h.onItemMouseDown(e, item)}

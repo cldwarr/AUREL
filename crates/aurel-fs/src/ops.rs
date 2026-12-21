@@ -138,6 +138,95 @@ pub fn rename(path: &Path, new_name: &str) -> FsResult<PathBuf> {
     Ok(target)
 }
 
+/// One planned rename of a batch.
+#[derive(Debug, Clone, serde::Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenamePair {
+    pub path: String,
+    pub new_name: String,
+}
+
+/// Renames many items at once, all or nothing.
+///
+/// * Every new name is validated and every target checked before anything is touched: two items
+///   may not end up with the same name, and an existing item outside the batch is never replaced.
+/// * Chains and swaps (a→b, b→a) work because each item first moves to a unique temporary name in
+///   its own folder, then to its final name.
+/// * If any step fails, everything already renamed is moved back.
+///
+/// Returns the applied renames as (new path, original name) pairs, so the UI can undo them.
+pub fn batch_rename(pairs: &[RenamePair]) -> FsResult<Vec<RenamePair>> {
+    use std::collections::HashSet;
+    let mut plan: Vec<(PathBuf, PathBuf)> = Vec::new(); // (source, final target)
+    let mut sources: HashSet<String> = HashSet::new();
+    for p in pairs {
+        sources.insert(Path::new(&p.path).to_string_lossy().to_lowercase());
+    }
+    let mut targets: HashSet<String> = HashSet::new();
+    for p in pairs {
+        let src = PathBuf::from(&p.path);
+        validate_name(&p.new_name).map_err(|e| e.with_path(&src))?;
+        let parent = src
+            .parent()
+            .ok_or_else(|| FsError::new(ErrorKind::Protected, "A drive root can't be renamed here.").with_path(&src))?;
+        crate::policy::check_destructive(&src)?;
+        fs::symlink_metadata(to_extended(&src)?).map_err(|e| FsError::io(e, &src))?;
+        let dst = parent.join(&p.new_name);
+        let key = dst.to_string_lossy().to_lowercase();
+        if !targets.insert(key.clone()) {
+            return Err(FsError::new(ErrorKind::AlreadyExists, format!("“{}” already exists in this folder.", p.new_name)).with_path(&dst));
+        }
+        if src.file_name().map(|n| n.to_string_lossy() == p.new_name.as_str()).unwrap_or(false) {
+            continue; // unchanged
+        }
+        // the target may only be occupied by an item that is itself being renamed away
+        if !sources.contains(&key) && fs::symlink_metadata(to_extended(&dst)?).is_ok() {
+            return Err(FsError::new(ErrorKind::AlreadyExists, format!("“{}” already exists in this folder.", p.new_name)).with_path(&dst));
+        }
+        plan.push((src, dst));
+    }
+
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    // phase 1: sources -> temporary names; phase 2: temporary -> final
+    let mut temps: Vec<PathBuf> = Vec::with_capacity(plan.len());
+    let undo_temps = |temps: &[PathBuf], plan: &[(PathBuf, PathBuf)]| {
+        for (t, (src, _)) in temps.iter().zip(plan).rev() {
+            if let (Ok(a), Ok(b)) = (to_extended(t), to_extended(src)) {
+                let _ = move_no_replace(&a, &b);
+            }
+        }
+    };
+    for (i, (src, _)) in plan.iter().enumerate() {
+        let tmp = src.with_file_name(format!(".aurel-rename-{stamp:x}-{i}"));
+        if let Err(e) = move_no_replace(&to_extended(src)?, &to_extended(&tmp)?) {
+            undo_temps(&temps, &plan);
+            return Err(FsError::io(e, src));
+        }
+        temps.push(tmp);
+    }
+    let mut done = 0;
+    for (tmp, (src, dst)) in temps.iter().zip(&plan) {
+        if let Err(e) = move_no_replace(&to_extended(tmp)?, &to_extended(dst)?) {
+            // roll back: finals -> temps, then temps -> sources
+            for (t2, (_, d2)) in temps.iter().zip(&plan).take(done).rev() {
+                if let (Ok(a), Ok(b)) = (to_extended(d2), to_extended(t2)) {
+                    let _ = move_no_replace(&a, &b);
+                }
+            }
+            undo_temps(&temps, &plan);
+            return Err(FsError::io(e, src));
+        }
+        done += 1;
+    }
+    Ok(plan
+        .iter()
+        .map(|(src, dst)| RenamePair {
+            path: display_string(dst),
+            new_name: src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        })
+        .collect())
+}
+
 /// `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING` — atomic and never clobbers.
 pub fn move_no_replace(src: &Path, dst: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
@@ -321,6 +410,48 @@ pub fn text_preview(path: &Path, max_bytes: usize) -> FsResult<TextPreview> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pair(dir: &Path, from: &str, to: &str) -> RenamePair {
+        RenamePair { path: dir.join(from).to_string_lossy().into_owned(), new_name: to.into() }
+    }
+
+    #[test]
+    fn batch_rename_swaps_and_undoes() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        fs::write(d.join("a.txt"), "A").unwrap();
+        fs::write(d.join("b.txt"), "B").unwrap();
+        fs::write(d.join("c.txt"), "C").unwrap();
+        // swap a<->b, rename c, keep nothing else around
+        let undo = batch_rename(&[pair(d, "a.txt", "b.txt"), pair(d, "b.txt", "a.txt"), pair(d, "c.txt", "Photo 01.txt")]).unwrap();
+        assert_eq!(fs::read_to_string(d.join("b.txt")).unwrap(), "A");
+        assert_eq!(fs::read_to_string(d.join("a.txt")).unwrap(), "B");
+        assert_eq!(fs::read_to_string(d.join("Photo 01.txt")).unwrap(), "C");
+        assert_eq!(fs::read_dir(d).unwrap().count(), 3, "no temporary files left");
+        // the returned pairs undo everything
+        batch_rename(&undo).unwrap();
+        assert_eq!(fs::read_to_string(d.join("a.txt")).unwrap(), "A");
+        assert_eq!(fs::read_to_string(d.join("c.txt")).unwrap(), "C");
+    }
+
+    #[test]
+    fn batch_rename_refuses_collisions_without_touching_anything() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        for n in ["a.txt", "b.txt", "keep.txt"] {
+            fs::write(d.join(n), n).unwrap();
+        }
+        // two items to the same name
+        assert!(batch_rename(&[pair(d, "a.txt", "x.txt"), pair(d, "b.txt", "X.txt")]).is_err());
+        // onto an existing item outside the batch
+        assert!(batch_rename(&[pair(d, "a.txt", "keep.txt")]).is_err());
+        // invalid name
+        assert!(batch_rename(&[pair(d, "a.txt", "bad:name.txt")]).is_err());
+        for n in ["a.txt", "b.txt", "keep.txt"] {
+            assert_eq!(fs::read_to_string(d.join(n)).unwrap(), n, "{n} untouched");
+        }
+        assert_eq!(fs::read_dir(d).unwrap().count(), 3);
+    }
 
     #[test]
     fn previews_text() {

@@ -1,16 +1,24 @@
-const units = ["bytes", "KB", "MB", "GB", "TB", "PB"];
+import { lang, plural, t } from "../i18n";
+
+const units = ["bytes", t("KB"), t("MB"), t("GB"), t("TB"), t("PB")];
+
+const numFmt = [0, 1, 2].map(
+  (d) => new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-US", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false }),
+);
 
 export function formatSize(bytes: number, exact = false): string {
   if (!Number.isFinite(bytes)) return "—";
-  if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+  if (bytes < 1024) return plural(bytes, "byte");
   let v = bytes;
   let i = 0;
   while (v >= 1024 && i < units.length - 1) {
     v /= 1024;
     i++;
   }
-  const s = `${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)} ${units[i]}`;
-  return exact ? `${s} (${bytes.toLocaleString()} bytes)` : s;
+  const digits = v >= 100 ? 0 : v >= 10 ? 1 : 2;
+  // the UI language decides the decimal separator ("1,31 ГБ" in Russian)
+  const s = `${numFmt[digits].format(Number(v.toFixed(digits)))} ${units[i]}`;
+  return exact ? `${s} (${plural(bytes, "byte")})` : s;
 }
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -23,8 +31,8 @@ export function formatDate(ms: number): string {
   const d = new Date(ms);
   const now = new Date();
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (ms >= startOfDay) return `Today, ${timeFmt.format(d)}`;
-  if (ms >= startOfDay - 86_400_000) return `Yesterday, ${timeFmt.format(d)}`;
+  if (ms >= startOfDay) return t("Today, {time}", { time: timeFmt.format(d) });
+  if (ms >= startOfDay - 86_400_000) return t("Yesterday, {time}", { time: timeFmt.format(d) });
   return `${dateFmt.format(d)}, ${timeFmt.format(d)}`;
 }
 
@@ -42,18 +50,16 @@ export function formatRelative(ms: number): string {
 }
 
 export function formatDuration(secs: number | null): string {
-  if (secs == null || !Number.isFinite(secs)) return "Estimating…";
-  if (secs < 1) return "Almost done";
-  if (secs < 60) return `${Math.ceil(secs)} sec left`;
-  if (secs < 3600) return `${Math.ceil(secs / 60)} min left`;
+  if (secs == null || !Number.isFinite(secs)) return t("Estimating…");
+  if (secs < 1) return t("Almost done");
+  if (secs < 60) return t("{n} sec left", { n: Math.ceil(secs) });
+  if (secs < 3600) return t("{n} min left", { n: Math.ceil(secs / 60) });
   const h = Math.floor(secs / 3600);
-  return `${h} h ${Math.ceil((secs % 3600) / 60)} min left`;
+  return t("{h} h {m} min left", { h, m: Math.ceil((secs % 3600) / 60) });
 }
 
 export function formatSpeed(bps: number): string {
   return bps > 0 ? `${formatSize(bps)}/s` : "";
 }
 
-export function plural(n: number, one: string, many = one + "s"): string {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
-}
+export { plural };

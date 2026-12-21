@@ -16,16 +16,17 @@ import { useIsCut, useItemHandlers } from "./interactions";
 import { RenameField } from "./RenameField";
 import { useMarquee } from "./marquee";
 
+import { t } from "../i18n";
 const HEADER_H = 28;
 
 const titles: Record<ColumnId, string> = {
-  name: "Name",
-  modified: "Date Modified",
-  kind: "Kind",
-  size: "Size",
-  created: "Date Created",
-  attrs: "Attributes",
-  location: "Location",
+  name: t("Name"),
+  modified: t("Date Modified"),
+  kind: t("Kind"),
+  size: t("Size"),
+  created: t("Date Created"),
+  attrs: t("Attributes"),
+  location: t("Location"),
 };
 
 function attrString(a: number) {
@@ -90,6 +91,7 @@ const Row = memo(function Row({ item, columns, selected, focused, renaming, tabI
       onDragStart={(e) => h.onItemDragStart(e, item)}
       {...h.folderDropProps(item)}
       data-path={item.path}
+      data-drop-path={item.isDir ? item.path : undefined}
       role="row"
       aria-selected={selected}
     >

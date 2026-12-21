@@ -115,6 +115,29 @@ pub async fn properties(app: AppHandle, window: Window, path: String) -> FsResul
     rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
 }
 
+/// Drags files out of AUREL with a real Shell data object (to Explorer, the desktop, other apps).
+/// Runs the modal OLE drag loop on the UI thread; resolves when the user drops or cancels.
+#[tauri::command]
+pub async fn start_drag(app: AppHandle, window: Window, paths: Vec<String>) -> FsResult<aurel_win::dragdrop::DragOutcome> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let w = window.clone();
+    app.run_on_main_thread(move || {
+        let res = match hwnd_of(&w) {
+            Some(h) => aurel_win::dragdrop::drag_out(h, &self::paths(paths)),
+            None => Err(FsError::new(ErrorKind::Shell, "No window handle")),
+        };
+        let _ = tx.send(res);
+    })
+    .map_err(|e| FsError::new(ErrorKind::Shell, e.to_string()))?;
+    rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
+}
+
+/// Ctrl / Shift / Alt held right now (for copy-vs-move decisions on drops).
+#[tauri::command]
+pub fn key_state() -> aurel_win::dragdrop::KeyState {
+    aurel_win::dragdrop::key_state()
+}
+
 /// Shows the native Explorer context menu (all shell extensions) on the UI thread.
 #[tauri::command]
 pub async fn shell_menu(

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { SearchFilters } from "../lib/searchFilters";
 import { settings, type ViewMode } from "./settings";
 
 export type PaneId = "left" | "right";
@@ -18,6 +19,10 @@ export interface Tab {
   query: string;
   /** where a search looks (Everything): this folder and below, or all drives */
   scope?: "folder" | "all";
+  /** Kind / size / date filters of the search bar. */
+  filters?: SearchFilters;
+  /** Search bar shown without a query (to use filters alone). */
+  searchOpen?: boolean;
 }
 
 export interface Pane {
@@ -38,7 +43,7 @@ let seq = 0;
 const tabId = () => `t${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export function makeTab(path: string, view?: ViewMode): Tab {
-  return { id: tabId(), history: [path], index: 0, view: view ?? settings().defaultView, sort: { key: "name", dir: 1 }, query: "" };
+  return { id: tabId(), history: [path], index: 0, view: view ?? settings().defaultView, sort: { key: "name", dir: 1 }, query: "", filters: undefined, searchOpen: false };
 }
 
 export const currentPath = (t: Tab) => t.history[t.index];
@@ -114,17 +119,17 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
         if (opts?.replace) {
           const history = [...t.history];
           history[t.index] = path;
-          return { ...t, history, query: "" };
+          return { ...t, history, query: "", filters: undefined, searchOpen: false };
         }
         const history = [...t.history.slice(0, t.index + 1), path].slice(-100);
-        return { ...t, history, index: history.length - 1, query: "" };
+        return { ...t, history, index: history.length - 1, query: "", filters: undefined, searchOpen: false };
       }),
     ),
-  back: (pane) => set((s) => patchActiveTab(s, pane, (t) => (t.index > 0 ? { ...t, index: t.index - 1, query: "" } : t))),
+  back: (pane) => set((s) => patchActiveTab(s, pane, (t) => (t.index > 0 ? { ...t, index: t.index - 1, query: "", filters: undefined, searchOpen: false } : t))),
   forward: (pane) =>
-    set((s) => patchActiveTab(s, pane, (t) => (t.index < t.history.length - 1 ? { ...t, index: t.index + 1, query: "" } : t))),
+    set((s) => patchActiveTab(s, pane, (t) => (t.index < t.history.length - 1 ? { ...t, index: t.index + 1, query: "", filters: undefined, searchOpen: false } : t))),
   goHistory: (pane, index) =>
-    set((s) => patchActiveTab(s, pane, (t) => (index >= 0 && index < t.history.length ? { ...t, index, query: "" } : t))),
+    set((s) => patchActiveTab(s, pane, (t) => (index >= 0 && index < t.history.length ? { ...t, index, query: "", filters: undefined, searchOpen: false } : t))),
 
   newTab: (pane, path, opts) =>
     set((s) =>

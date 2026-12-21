@@ -8,6 +8,7 @@ import { useTransfers } from "../state/transfers";
 import { useUi } from "../state/ui";
 import { iconUrl, previewUrl } from "./FileIcon";
 
+import { t as tr, trError } from "../i18n";
 function Modal({ children, onClose, className = "" }: { children: React.ReactNode; onClose?: () => void; className?: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -47,7 +48,7 @@ export function ConfirmDialog() {
       <p className="muted">{c.message}</p>
       <div className="dialog-actions">
         <button className="btn" onClick={() => done(false)}>
-          Cancel
+          {tr("Cancel")}
         </button>
         <button ref={btn} className={`btn ${c.danger ? "danger-solid" : "primary"}`} onClick={() => done(true)} onKeyDown={(e) => e.key === "Enter" && done(true)}>
           {c.confirmLabel}
@@ -90,7 +91,7 @@ export function PromptDialog() {
       />
       <div className="dialog-actions">
         <button className="btn" onClick={() => done(null)}>
-          Cancel
+          {tr("Cancel")}
         </button>
         <button className="btn primary" onClick={() => done(value)}>
           {p.confirmLabel ?? "OK"}
@@ -111,7 +112,7 @@ function Side({ label, path, size, modified, newer }: { label: string; path: str
       <div className="cmp-label">{label}</div>
       <div className="muted tnum">{formatSize(size)}</div>
       <div className="muted tnum">
-        {formatDate(modified)} {newer && <span className="pill">Newer</span>}
+        {formatDate(modified)} {newer && <span className="pill">{tr("Newer")}</span>}
       </div>
       <div className="muted truncate small" title={path}>
         {parent(path)}
@@ -137,30 +138,30 @@ export function TransferQuestions() {
     };
     return (
       <Modal className="wide" onClose={() => answer("skip")}>
-        <h2>“{c.name}” already exists</h2>
-        <p className="muted">The destination already contains an item with this name. What should AUREL do?</p>
+        <h2>{tr("“{name}” already exists", { name: c.name })}</h2>
+        <p className="muted">{tr("The destination already contains an item with this name. What should AUREL do?")}</p>
         <div className="cmp">
-          <Side label="Item being copied" path={c.source} size={c.source_size} modified={c.source_modified} newer={c.source_modified > c.target_modified} />
+          <Side label={tr("Item being copied")} path={c.source} size={c.source_size} modified={c.source_modified} newer={c.source_modified > c.target_modified} />
           <div className="cmp-vs">→</div>
-          <Side label="Existing item" path={c.target} size={c.target_size} modified={c.target_modified} newer={c.target_modified > c.source_modified} />
+          <Side label={tr("Existing item")} path={c.target} size={c.target_size} modified={c.target_modified} newer={c.target_modified > c.source_modified} />
         </div>
         <label className="check">
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-          Apply to all conflicts{remaining > 1 ? ` (${remaining - 1} more waiting)` : ""}
+          {tr("Apply to all conflicts")}{remaining > 1 ? " " + tr("({n} more waiting)", { n: remaining - 1 }) : ""}
         </label>
         <div className="dialog-actions">
           <button className="btn" onClick={() => answer("skip")}>
-            Skip
+            {tr("Skip")}
           </button>
           <button className="btn" onClick={() => answer("replaceIfNewer")}>
-            Replace if Newer
+            {tr("Replace if Newer")}
           </button>
           <button className="btn danger" onClick={() => answer("replace")}>
-            Replace
+            {tr("Replace")}
           </button>
           {/* the default (Enter) action never destroys data */}
           <button className="btn primary" autoFocus onClick={() => answer("keepBoth")}>
-            Keep Both
+            {tr("Keep Both")}
           </button>
         </div>
       </Modal>
@@ -176,21 +177,21 @@ export function TransferQuestions() {
       <div className="dialog-icon">
         <AlertTriangle size={30} className="warn" />
       </div>
-      <h2>{q.data.kind === "Busy" ? "The item is in use" : q.data.kind === "PermissionDenied" ? "Permission required" : "Couldn't complete the operation"}</h2>
-      <p className="muted">{q.data.message}</p>
+      <h2>{q.data.kind === "Busy" ? tr("The item is in use") : q.data.kind === "PermissionDenied" ? tr("Permission required") : tr("Couldn't complete the operation")}</h2>
+      <p className="muted">{trError(q.data.message)}</p>
       {q.data.path && <p className="mono small truncate">{q.data.path}</p>}
       <div className="dialog-actions">
         <button className="btn" onClick={() => answer("abort")}>
-          Stop
+          {tr("Stop")}
         </button>
         <button className="btn" onClick={() => answer("skipAll")}>
-          Skip All
+          {tr("Skip All")}
         </button>
         <button className="btn" onClick={() => answer("skip")}>
-          Skip
+          {tr("Skip")}
         </button>
         <button className="btn primary" onClick={() => answer("retry")}>
-          Try Again
+          {tr("Try Again")}
         </button>
       </div>
     </Modal>
@@ -217,7 +218,7 @@ export function Toasts() {
               {t.action.label}
             </button>
           )}
-          <button className="toast-close" onClick={() => dismiss(t.id)} aria-label="Dismiss">
+          <button className="toast-close" onClick={() => dismiss(t.id)} aria-label={tr("Dismiss")}>
             <X size={12} />
           </button>
         </div>

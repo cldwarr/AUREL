@@ -8,11 +8,12 @@ import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/works
 import { DRAG_MIME, readDrag } from "./dnd";
 import { FolderIcon } from "./FileIcon";
 
+import { t as tr } from "../i18n";
 const TAB_MIME = "application/x-aurel-tab";
 
 export function tabTitle(t: Tab) {
   const p = currentPath(t);
-  if (!p) return "New Tab";
+  if (!p) return tr("New Tab");
   if (isVirtual(p)) return virtualLabel(p);
   return labelForPath(p) ?? basename(p);
 }
@@ -66,18 +67,18 @@ export function TabStrip({ pane }: { pane: PaneId }) {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { id: "new", label: "New Tab", shortcut: "Ctrl+T", run: () => w().newTab(pane, currentPath(t)) },
-        { id: "dup", label: "Duplicate Tab", run: () => w().duplicateTab(pane, t.id) },
-        { id: "move", label: pane === "left" ? "Move to Right Pane" : "Move to Left Pane", run: () => w().moveTabToPane(pane, t.id, pane === "left" ? "right" : "left") },
+        { id: "new", label: tr("New Tab"), shortcut: "Ctrl+T", run: () => w().newTab(pane, currentPath(t)) },
+        { id: "dup", label: tr("Duplicate Tab"), run: () => w().duplicateTab(pane, t.id) },
+        { id: "move", label: pane === "left" ? tr("Move to Right Pane") : tr("Move to Left Pane"), run: () => w().moveTabToPane(pane, t.id, pane === "left" ? "right" : "left") },
         { id: "s", label: "", separator: true },
-        { id: "close", label: "Close Tab", shortcut: "Ctrl+W", run: () => w().closeTab(pane, t.id) },
+        { id: "close", label: tr("Close Tab"), shortcut: "Ctrl+W", run: () => w().closeTab(pane, t.id) },
         {
           id: "others",
-          label: "Close Other Tabs",
+          label: tr("Close Other Tabs"),
           disabled: tabs.length < 2,
           run: () => tabs.filter((x) => x.id !== t.id).forEach((x) => w().closeTab(pane, x.id)),
         },
-        { id: "reopen", label: "Reopen Closed Tab", shortcut: "Ctrl+Shift+T", disabled: w().closed.length === 0, run: () => w().reopenClosed() },
+        { id: "reopen", label: tr("Reopen Closed Tab"), shortcut: "Ctrl+Shift+T", disabled: w().closed.length === 0, run: () => w().reopenClosed() },
       ],
     });
   };
@@ -92,6 +93,7 @@ export function TabStrip({ pane }: { pane: PaneId }) {
       {tabs.map((t, i) => (
         <div
           key={t.id}
+          data-drop-path={isVirtual(currentPath(t)) ? undefined : currentPath(t)}
           className={`tab${t.id === active ? " active" : ""}${dropIndex === i ? " drop-before" : ""}${dropIndex === i + 1 && i === tabs.length - 1 ? " drop-after" : ""}`}
           onMouseDown={(e) => e.button === 0 && w().activateTab(pane, t.id)}
           onAuxClick={(e) => e.button === 1 && w().closeTab(pane, t.id)}
@@ -116,14 +118,14 @@ export function TabStrip({ pane }: { pane: PaneId }) {
               className="tab-close"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={() => w().closeTab(pane, t.id)}
-              aria-label="Close tab"
+              aria-label={tr("Close tab")}
             >
               <X size={12} strokeWidth={2.2} />
             </button>
           )}
         </div>
       ))}
-      <button className="tab-new" onClick={() => w().newTab(pane, currentPath(tabs.find((t) => t.id === active)!))} title="New tab (Ctrl+T)">
+      <button className="tab-new" onClick={() => w().newTab(pane, currentPath(tabs.find((t) => t.id === active)!))} title={tr("New tab (Ctrl+T)")}>
         <Plus size={15} />
       </button>
       <div className="tabstrip-fill" data-tauri-drag-region />

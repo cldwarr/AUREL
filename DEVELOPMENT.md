@@ -1,6 +1,7 @@
 # AUREL — Development log
 
-Status as of 2026-12-21: **Phases 1–3 done, parts of 4–6.** The app builds, starts, and does real file
+Status as of 2026-12-21: **Phases 1–3 done, parts of 4–6.** Latest: Russian UI, batch rename, search filters and
+history, native drag-out, transparent sidebar. The app builds, starts, and does real file
 management on the real file system. Architecture and Windows-API decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Run / build / test
@@ -39,6 +40,8 @@ npx tsc -p tsconfig.json    # frontend type check
 | Folder size, SHA-256, text preview | cancellable jobs | tests |
 | File watching | `notify`, debounced 150 ms, per pane | app: a file created / deleted from outside appears / disappears |
 | **Everything integration** (`aurel-win/src/everything.rs`) | Everything's own IPC (`WM_COPYDATA` + `EVERYTHING_IPC_QUERY2`) implemented in Rust — no SDK DLL. Only read-only IPC commands can be sent (whitelist). Status, scoped search, sizes of all sub-folders of a folder in one query, single folder size | unit tests (protocol parsing, scoping) + live test against Everything 1.4.1.1032; app: sizes match `du` (`.cargo` 638.0 MB, `Pictures` 437.6 MB); searches take 6–53 ms |
+| **Batch rename** (`ops::batch_rename`) | all-or-nothing: validates every new name, refuses duplicates and names that exist and are not themselves being renamed away, then renames through temporary names (so swaps and cycles work) and rolls back on any failure; returns the pairs that undo it | 2 tests (swap + undo; a collision leaves the disk untouched); app: 5 files renamed with a pattern, Undo restored them |
+| **Native drag-out** (`aurel-win/src/dragdrop.rs`) | shell `IDataObject` from PIDLs (`SHCreateShellItemArrayFromIDLists` → `BHID_DataObject`), drag image via `IDragSourceHelper`, `SHDoDragDrop` on the UI thread; returns copy / move / link | app: a real mouse drag of a file into Notepad opened it there; a drag onto a folder inside AUREL moved it on disk |
 | Drives | label, FS, free / total, 1.5 s timeout per volume (no hang on dead network drives) | app (This PC) |
 
 ### UI (React, `src/`)
@@ -63,27 +66,48 @@ npx tsc -p tsconfig.json    # frontend type check
 - **Folder sizes from Everything:** Size column, sorting by size, Info panel and selection totals use Everything's
   indexed folder sizes (requires "Index folder size" in Everything, on here). Refreshed after every reload of the
   folder. "Count items" still walks the folder for file / folder counts.
+- **Search filters:** kind (folders, documents, images, video, audio, archives, code, programs), size and date chips
+  under the search field (filter button in the field). With Everything they become Everything syntax
+  (`file: ext:… size:a..b dm:>=…`), so they search all sub-folders; without Everything the same rules filter the
+  current folder. Filters work without a query. Verified: images of 16 KB – 1 MB in Pictures → 63 results in 6 ms;
+  fallback with Everything turned off.
+- **Search history:** last 20 queries (saved on Enter or when leaving the field), dropdown when the field is focused
+  and empty, arrow keys / Enter, remove one, clear all. Verified on screen.
+- **Batch rename** (select several items → F2 / Rename): find & replace (match case, regular expressions with `$1`),
+  add text before / after, numbered pattern (`{name} {n} {date} {parent}`, start / step / digits), change case;
+  extensions untouched unless asked. Live preview; duplicate names, invalid names and bad regular expressions block
+  the button. Undo in the toast.
+- **Drag-out:** dragging files out of AUREL is a real shell drag — drop them on Explorer, the desktop, mail, editors,
+  messengers. Drops into AUREL (from AUREL or from Explorer) land on the folder under the cursor (rows, sidebar,
+  breadcrumbs, tabs, columns) with Explorer's rules: same drive = move, other drive = copy, Ctrl = copy,
+  Shift = move. Dropping on the Recycle Bin recycles. A hint next to the cursor says what will happen.
+- **Russian localization** (`src/i18n`): all UI strings, file kinds, backend error messages; Russian plural forms;
+  decimal comma in sizes. Settings → Language (Like Windows / English / Русский); the window reloads.
+  Missing translations are collected in `window.__i18nMissing` in dev builds (empty after going through the views).
+- **Transparent sidebar:** Settings → Sidebar background: Transparent (Acrylic: windows behind AUREL show through,
+  blurred), Mica (tinted with the wallpaper) or Solid. Verified with a screen capture: the wallpaper shows through
+  the sidebar. Needs "Transparency effects" on in Windows.
 - Each pane is wrapped in an error boundary, so a crash shows a message in that pane instead of a blank window.
 
 ## Outstanding (in priority order)
 
 1. **Search without Everything** — still needed: Windows Search (`ISearchFolderItemFactory` / OLE DB)
-   integration, own USN-journal index for machines without Everything, a filter UI (type / size / date chips),
-   search history. Hidden / system files cannot be hidden in Everything results unless Everything indexes attributes
+   integration, own USN-journal index for machines without Everything. Hidden / system files cannot be hidden in Everything results unless Everything indexes attributes
    (off here); Everything 1.5's named-pipe IPC (SDK3) is not supported yet — 1.5 works only in 1.4-compatible mode.
-2. **Native drag-out** to other apps (`DoDragDrop` with a shell `IDataObject`) — drag *in* works, drag *out* does not yet.
-3. **Archives** — ZIP create / extract / browse (`zip` crate), TAR, 7z via `sevenz-rust`.
-4. **Disk thumbnail cache** — thumbnails are cached in memory only.
-5. Shortcuts (`.lnk`) resolution when navigating; properties for multiple files; ACL / permissions view; ADS listing.
-6. UAC: operations that fail with access denied should offer "retry as administrator" through an elevated helper (currently the error is shown and "Run as administrator" exists only for launching programs).
-7. MTP devices (phones/cameras) via the shell namespace.
-8. Productivity: tags, recent files / locations, batch rename, duplicate finder.
-9. Release: signed installer, auto-updater, optional "open folders in AUREL" registration (opt-in and reversible; never replacing `explorer.exe` as the shell).
-10. Localization (UI is English; dates/numbers already follow the Windows locale).
+2. **Archives** — ZIP create / extract / browse (`zip` crate), TAR, 7z via `sevenz-rust`.
+3. **Disk thumbnail cache** — thumbnails are cached in memory only.
+4. Shortcuts (`.lnk`) resolution when navigating; properties for multiple files; ACL / permissions view; ADS listing.
+5. UAC: operations that fail with access denied should offer "retry as administrator" through an elevated helper (currently the error is shown and "Run as administrator" exists only for launching programs).
+6. MTP devices (phones/cameras) via the shell namespace.
+7. Productivity: tags, recent files / locations, duplicate finder.
+8. Release: signed installer, auto-updater, optional "open folders in AUREL" registration (opt-in and reversible; never replacing `explorer.exe` as the shell).
+9. More languages (a new dictionary file in `src/i18n`; English and Russian exist).
 
 ## Known issues
 
-- **Mixed language:** UI strings are English while dates and number grouping follow the system locale (e.g. Russian). Fix with i18n (item 10).
+- Real folder names ("Users" in the breadcrumbs) are shown as they are on disk; Explorer's `desktop.ini` display names are not read.
+- Alt while dropping (create a shortcut) is not supported; the default move / copy rule applies.
+- **Two AUREL instances with different WebView2 arguments** (e.g. a dev build with remote debugging while the release build runs) cannot share the WebView2 profile (error 0x8007139F at start). For dev, set `WEBVIEW2_USER_DATA_FOLDER` to a separate folder.
 - **Dev-mode slowness on 100k-item folders:** re-sorting takes ~0.5 s in the *dev* build, almost all of it React's
   dev-only prop-diff tracing (`addObjectDiffToProperties`). The release build re-sorts the same folder in 11–28 ms.
 - Inactive-pane / ancestor-column selection colour is low-contrast with some purple accents in dark mode.
@@ -99,4 +123,6 @@ npx tsc -p tsconfig.json    # frontend type check
 - **Big folders were cut short:** Tauri channel messages can arrive after the command returns, so the last batches (13k of 100k entries in the release build) were dropped. `api.listDir` now waits until it has received as many entries as the backend reports.
 - Re-sorting 100k items took ~600 ms: names are now ranked once per listing, so later sorts compare numbers only.
 - My first Everything status call sent IPC command 4 (EXIT) because wParam / lParam were swapped, which closed the user's Everything; it was restarted with `-startup`. `ipc()` now sends `wParam = command` and refuses anything outside a read-only whitelist.
+- The search-history dropdown was clipped by the toolbar in narrow panes; it is now positioned against the window.
+- The status bar counted items left out by a search filter as "hidden".
 - Vite can miss a second quick edit of a file on Windows and keep serving the old module (seen as a `ReferenceError`); touching the file fixes it.

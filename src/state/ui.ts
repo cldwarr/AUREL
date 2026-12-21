@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import type { FsError } from "../ipc/types";
+import type { FileItem } from "./listing";
+import { trError } from "../i18n";
 
 export interface MenuItem {
   id: string;
@@ -49,6 +51,8 @@ interface UiStore {
   confirm: ConfirmState | null;
   prompt: PromptState | null;
   renaming: { tab: string; path: string } | null;
+  /** Items in the batch rename dialog (null: closed). */
+  batchRename: FileItem[] | null;
   quickLook: boolean;
   settingsOpen: boolean;
   transfersOpen: boolean;
@@ -70,6 +74,7 @@ export const useUi = create<UiStore>((set) => ({
   confirm: null,
   prompt: null,
   renaming: null,
+  batchRename: null,
   quickLook: false,
   settingsOpen: false,
   transfersOpen: false,
@@ -100,7 +105,7 @@ export function promptDialog(opts: Omit<PromptState, "resolve">): Promise<string
 export function reportError(e: unknown, context?: string) {
   const err = e as FsError;
   if (err?.kind === "Cancelled") return;
-  const msg = err?.message ?? String(e);
+  const msg = trError(err?.message ?? String(e));
   ui().toast(context ? `${context}: ${msg}` : msg, "error");
   console.error(context, e);
 }

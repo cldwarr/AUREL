@@ -6,29 +6,29 @@ import { basename } from "../lib/path";
 import { useTransfers, type Job } from "../state/transfers";
 import { useUi } from "../state/ui";
 
+import { t } from "../i18n";
 function JobRow({ job }: { job: Job }) {
   const p = job.progress;
   const frac = p && p.bytesTotal > 0 ? p.bytesDone / p.bytesTotal : p && p.itemsTotal > 0 ? p.itemsDone / p.itemsTotal : 0;
   const paused = job.paused || p?.phase === "paused";
-  const verb = job.op === "move" ? "Moving" : "Copying";
   return (
     <div className="job">
       <div className="job-head">
         <div className="grow">
           <div className="job-title truncate">
-            {verb} {plural(job.count, "item")} to “{basename(job.dest)}”
+            {t(job.op === "move" ? "Moving {items} to “{dest}”" : "Copying {items} to “{dest}”", { items: plural(job.count, "item"), dest: basename(job.dest) })}
           </div>
           <div className="job-sub muted tnum truncate">
             {!p || p.phase === "preparing"
-              ? "Preparing…"
+              ? t("Preparing…")
               : paused
-                ? `Paused — ${formatSize(p.bytesDone)} of ${formatSize(p.bytesTotal)}`
-                : `${formatSize(p.bytesDone)} of ${formatSize(p.bytesTotal)} · ${formatSpeed(p.bytesPerSec)} · ${formatDuration(p.etaSecs)}`}
+                ? t("Paused — {done} of {total}", { done: formatSize(p.bytesDone), total: formatSize(p.bytesTotal) })
+                : `${t("{done} of {total}", { done: formatSize(p.bytesDone), total: formatSize(p.bytesTotal) })} · ${formatSpeed(p.bytesPerSec)} · ${formatDuration(p.etaSecs)}`}
           </div>
         </div>
         <button
           className="icon-btn"
-          title={paused ? "Resume" : "Pause"}
+          title={paused ? t("Resume") : t("Pause")}
           onClick={() => {
             if (paused) void api.transferResume(job.id);
             else void api.transferPause(job.id);
@@ -37,7 +37,7 @@ function JobRow({ job }: { job: Job }) {
         >
           {paused ? <Play size={13} /> : <Pause size={13} />}
         </button>
-        <button className="icon-btn" title="Cancel" onClick={() => void api.transferCancel(job.id)}>
+        <button className="icon-btn" title={t("Cancel")} onClick={() => void api.transferCancel(job.id)}>
           <X size={14} />
         </button>
       </div>
@@ -62,7 +62,7 @@ export function TransfersIndicator() {
   const c = 2 * Math.PI * r;
   return (
     <>
-      <button className={`transfers-btn${open ? " on" : ""}`} onClick={() => set({ transfersOpen: !open })} title="Transfers">
+      <button className={`transfers-btn${open ? " on" : ""}`} onClick={() => set({ transfersOpen: !open })} title={t("Transfers")}>
         {jobs.length ? (
           <svg width="22" height="22" viewBox="0 0 22 22">
             <circle cx="11" cy="11" r={r} fill="none" stroke="var(--separator-strong)" strokeWidth="2.2" />
@@ -75,12 +75,12 @@ export function TransfersIndicator() {
       {open && (
         <div className="transfers-pop" onMouseDown={(e) => e.stopPropagation()}>
           <div className="transfers-head">
-            <span>Transfers</span>
+            <span>{t("Transfers")}</span>
             <button className="icon-btn" onClick={() => set({ transfersOpen: false })}>
               <X size={13} />
             </button>
           </div>
-          {jobs.length ? jobs.map((j) => <JobRow key={j.id} job={j} />) : <div className="muted transfers-empty">No active transfers</div>}
+          {jobs.length ? jobs.map((j) => <JobRow key={j.id} job={j} />) : <div className="muted transfers-empty">{t("No active transfers")}</div>}
         </div>
       )}
     </>

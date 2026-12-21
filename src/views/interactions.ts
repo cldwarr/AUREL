@@ -1,7 +1,7 @@
 import { useCallback } from "react";
+import { startNativeDrag } from "../nativeDrag";
 import { ctx, dropOp, openItem, transfer, useClip } from "../actions";
-import { DRAG_MIME, readDrag, writeDrag } from "../components/dnd";
-import { plural } from "../lib/format";
+import { DRAG_MIME, readDrag } from "../components/dnd";
 import { isVirtual } from "../lib/path";
 import { backgroundMenu, itemMenu, nativeMenu } from "../menus";
 import type { FileItem } from "../state/listing";
@@ -95,7 +95,9 @@ export function useItemHandlers(pane: PaneId, tabId: string, dir: string) {
     (e: React.DragEvent, item: FileItem) => {
       const { selected } = ctx(pane);
       const list = selected.some((s) => s.path === item.path) ? selected : [item];
-      writeDrag(e.dataTransfer, { paths: list.map((i) => i.path), sourceDir: dir }, list.length === 1 ? list[0].name : plural(list.length, "item"));
+      // a real OLE drag, so files can also go to Explorer, the desktop and other apps
+      e.preventDefault();
+      void startNativeDrag(list);
     },
     [pane, dir],
   );

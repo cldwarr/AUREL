@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { hasFilters, matchesFilters, type SearchFilters } from "../lib/searchFilters";
 import { kindLabel } from "../lib/filetypes";
 import { useListing, type FileItem } from "./listing";
 import { useSettings } from "./settings";
@@ -60,12 +61,14 @@ function kindRanks(items: FileItem[]) {
   return (it: FileItem) => order.get(labels.get(it)!)!;
 }
 
-export function filterAndSort(items: FileItem[], opts: { showHidden: boolean; showSystem: boolean; foldersFirst: boolean; sort: SortSpec; query: string }) {
+export function filterAndSort(items: FileItem[], opts: { showHidden: boolean; showSystem: boolean; foldersFirst: boolean; sort: SortSpec; query: string; filters?: SearchFilters }) {
+  const f = hasFilters(opts.filters) ? opts.filters! : null;
   const q = opts.query.trim().toLowerCase();
   const out = items.filter((i) => {
     if (i.system && !opts.showSystem) return false;
     if (i.hidden && !opts.showHidden) return false;
     if (q && !i.name.toLowerCase().includes(q)) return false;
+    if (f && !matchesFilters(i, f)) return false;
     return true;
   });
   const names = nameRankOf(items);
@@ -91,17 +94,17 @@ export function filterAndSort(items: FileItem[], opts: { showHidden: boolean; sh
 }
 
 /** Visible, sorted items of a tab: its folder listing, or `source` (search results) when given. */
-export function useVisibleItems(tabId: string, sort: SortSpec, query: string, source?: FileItem[]): FileItem[] {
+export function useVisibleItems(tabId: string, sort: SortSpec, query: string, source?: FileItem[], filters?: SearchFilters): FileItem[] {
   const listed = useListing((s) => s.byKey[tabId]?.items);
   const items = source ?? listed;
   const showHidden = useSettings((s) => s.showHidden);
   const showSystem = useSettings((s) => s.showSystem);
   const foldersFirst = useSettings((s) => s.foldersFirst);
   return useMemo(() => {
-    const out = filterAndSort(items ?? [], { showHidden, showSystem, foldersFirst, sort, query: source ? "" : query });
+    const out = filterAndSort(items ?? [], { showHidden, showSystem, foldersFirst, sort, query: source ? "" : query, filters: source ? undefined : filters });
     visibleCache.set(tabId, out);
     return out;
-  }, [items, showHidden, showSystem, foldersFirst, sort, query, tabId, source]);
+  }, [items, showHidden, showSystem, foldersFirst, sort, query, tabId, source, filters]);
 }
 
 export function displayName(item: FileItem, showExtensions: boolean): string {

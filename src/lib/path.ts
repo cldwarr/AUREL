@@ -1,4 +1,5 @@
-/** Windows path helpers (display paths, no `\\?\` prefix). */
+
+import { t } from "../i18n";/** Windows path helpers (display paths, no `\\?\` prefix). */
 
 export const VIRTUAL = {
   thisPC: "::thispc",
@@ -52,18 +53,18 @@ export function crumbs(p: string, labelFor?: (path: string) => string | undefine
 }
 
 export function displayName(p: string): string {
-  if (/^[a-zA-Z]:\\?$/.test(p)) return `Local Disk (${p.slice(0, 2).toUpperCase()})`;
+  if (/^[a-zA-Z]:\\?$/.test(p)) return `${t("Local Disk")} (${p.slice(0, 2).toUpperCase()})`;
   return basename(p);
 }
 
 export function virtualLabel(p: string): string {
   switch (p) {
     case VIRTUAL.thisPC:
-      return "This PC";
+      return t("This PC");
     case VIRTUAL.recycle:
-      return "Recycle Bin";
+      return t("Recycle Bin");
     case VIRTUAL.network:
-      return "Network";
+      return t("Network");
     default:
       return p;
   }

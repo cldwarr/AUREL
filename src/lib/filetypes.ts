@@ -1,8 +1,9 @@
-/** File kind classification (for labels, preview routing and Gallery/Quick Look). */
+
+import { t } from "../i18n";/** File kind classification (for labels, preview routing and Gallery/Quick Look). */
 
 export type Category = "folder" | "image" | "video" | "audio" | "text" | "code" | "pdf" | "archive" | "document" | "app" | "other";
 
-const groups: Record<Exclude<Category, "folder" | "other">, string[]> = {
+export const extGroups: Record<Exclude<Category, "folder" | "other">, string[]> = {
   image: ["jpg", "jpeg", "png", "gif", "webp", "bmp", "ico", "svg", "avif", "tif", "tiff", "heic", "heif", "jfif"],
   video: ["mp4", "m4v", "mov", "webm", "mkv", "avi", "wmv", "mpg", "mpeg", "3gp", "ts"],
   audio: ["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma", "aiff"],
@@ -19,7 +20,7 @@ const groups: Record<Exclude<Category, "folder" | "other">, string[]> = {
 };
 
 const byExt = new Map<string, Category>();
-for (const [cat, exts] of Object.entries(groups)) for (const e of exts) byExt.set(e, cat as Category);
+for (const [cat, exts] of Object.entries(extGroups)) for (const e of exts) byExt.set(e, cat as Category);
 
 export function categoryOf(ext: string, isDir: boolean): Category {
   if (isDir) return "folder";
@@ -27,21 +28,21 @@ export function categoryOf(ext: string, isDir: boolean): Category {
 }
 
 const labels: Record<string, string> = {
-  pdf: "PDF Document", zip: "ZIP Archive", "7z": "7-Zip Archive", rar: "RAR Archive", exe: "Application", msi: "Windows Installer",
-  lnk: "Shortcut", url: "Internet Shortcut", txt: "Text Document", md: "Markdown Document", json: "JSON File",
-  docx: "Word Document", doc: "Word Document", xlsx: "Excel Spreadsheet", xls: "Excel Spreadsheet", pptx: "PowerPoint Presentation",
-  png: "PNG Image", jpg: "JPEG Image", jpeg: "JPEG Image", gif: "GIF Image", webp: "WebP Image", svg: "SVG Image", heic: "HEIC Image",
-  mp4: "MPEG-4 Video", mov: "QuickTime Video", mkv: "Matroska Video", mp3: "MP3 Audio", wav: "WAVE Audio", flac: "FLAC Audio",
-  html: "HTML Document", css: "CSS Stylesheet", js: "JavaScript File", ts: "TypeScript File", rs: "Rust Source", py: "Python Script",
-  dll: "Application Extension", sys: "System File", ini: "Configuration Settings", log: "Log File", iso: "Disc Image",
+  pdf: t("PDF Document"), zip: t("ZIP Archive"), "7z": t("7-Zip Archive"), rar: t("RAR Archive"), exe: t("Application"), msi: t("Windows Installer"),
+  lnk: t("Shortcut"), url: t("Internet Shortcut"), txt: t("Text Document"), md: t("Markdown Document"), json: t("JSON File"),
+  docx: t("Word Document"), doc: t("Word Document"), xlsx: t("Excel Spreadsheet"), xls: t("Excel Spreadsheet"), pptx: t("PowerPoint Presentation"),
+  png: t("PNG Image"), jpg: t("JPEG Image"), jpeg: t("JPEG Image"), gif: t("GIF Image"), webp: t("WebP Image"), svg: t("SVG Image"), heic: t("HEIC Image"),
+  mp4: t("MPEG-4 Video"), mov: t("QuickTime Video"), mkv: t("Matroska Video"), mp3: t("MP3 Audio"), wav: t("WAVE Audio"), flac: t("FLAC Audio"),
+  html: t("HTML Document"), css: t("CSS Stylesheet"), js: t("JavaScript File"), ts: t("TypeScript File"), rs: t("Rust Source"), py: t("Python Script"),
+  dll: t("Application Extension"), sys: t("System File"), ini: t("Configuration Settings"), log: t("Log File"), iso: t("Disc Image"),
 };
 
 export function kindLabel(ext: string, isDir: boolean, link = 0): string {
-  if (link === 2) return "Junction";
-  if (link === 1) return isDir ? "Folder Link" : "Symbolic Link";
-  if (isDir) return "Folder";
-  if (!ext) return "File";
-  return labels[ext] ?? `${ext.toUpperCase()} File`;
+  if (link === 2) return t("Junction");
+  if (link === 1) return isDir ? t("Folder Link") : t("Symbolic Link");
+  if (isDir) return t("Folder");
+  if (!ext) return t("File");
+  return labels[ext] ?? t("{ext} File", { ext: ext.toUpperCase() });
 }
 
 /** Types the Shell can thumbnail (images, videos, PDFs, Office …) — used by icon/gallery views. */

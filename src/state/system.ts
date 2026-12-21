@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { api } from "../ipc/api";
 import type { Drive, KnownFolder, SystemAppearance } from "../ipc/types";
 
+import { t } from "../i18n";
 interface SystemStore {
   known: Partial<Record<KnownFolder["id"], string>>;
   drives: Drive[];
@@ -49,13 +50,13 @@ export function resolveLink(path: string): string | undefined {
 }
 
 const knownLabels: Record<string, string> = {
-  home: "Home",
-  desktop: "Desktop",
-  downloads: "Downloads",
-  documents: "Documents",
-  pictures: "Pictures",
-  music: "Music",
-  videos: "Videos",
+  home: t("Home"),
+  desktop: t("Desktop"),
+  downloads: t("Downloads"),
+  documents: t("Documents"),
+  pictures: t("Pictures"),
+  music: t("Music"),
+  videos: t("Videos"),
 };
 
 export function knownIdOf(path: string): string | undefined {
@@ -69,7 +70,7 @@ export function labelForPath(path: string): string | undefined {
   const id = knownIdOf(path);
   if (id) return knownLabels[id];
   const d = sys().drives.find((dr) => dr.path.toLowerCase() === path.toLowerCase().replace(/\\?$/, "\\"));
-  if (d) return d.label ? `${d.label} (${d.letter}:)` : `${d.kind === "fixed" ? "Local Disk" : "Drive"} (${d.letter}:)`;
+  if (d) return d.label ? `${d.label} (${d.letter}:)` : `${d.kind === "fixed" ? t("Local Disk") : t("Drive")} (${d.letter}:)`;
   return undefined;
 }
 

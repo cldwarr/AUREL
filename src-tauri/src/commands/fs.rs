@@ -146,6 +146,12 @@ pub async fn rename(path: String, new_name: String) -> FsResult<String> {
     blocking(move || ops::rename(Path::new(&path), &new_name).map(|p| display_string(&p))).await
 }
 
+/// Renames many items at once (all or nothing); returns the pairs that undo it.
+#[tauri::command]
+pub async fn batch_rename(items: Vec<ops::RenamePair>) -> FsResult<Vec<ops::RenamePair>> {
+    blocking(move || ops::batch_rename(&items)).await
+}
+
 #[tauri::command]
 pub async fn delete_permanent(paths: Vec<String>) -> FsResult<()> {
     blocking(move || {

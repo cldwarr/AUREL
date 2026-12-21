@@ -7,6 +7,7 @@ import { plural } from "../lib/format";
 import { refreshPath } from "./listing";
 import { ui } from "./ui";
 
+import { t, trError } from "../i18n";
 export interface Job {
   id: number;
   op: OpKind;
@@ -95,7 +96,7 @@ export async function listenTransfers() {
     if (report.errors.length) {
       const first = report.errors[0];
       ui().toast(
-        `${plural(report.errors.length, "item")} couldn't be ${j?.op === "move" ? "moved" : "copied"}: ${first.message}`,
+        t(j?.op === "move" ? "{items} couldn't be moved: {error}" : "{items} couldn't be copied: {error}", { items: plural(report.errors.length, "item"), error: trError(first.message) }),
         "error",
       );
     }

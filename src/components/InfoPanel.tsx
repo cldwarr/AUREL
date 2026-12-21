@@ -9,6 +9,7 @@ import { everythingReady, useSearch } from "../state/search";
 import { reportError } from "../state/ui";
 import { Preview } from "./Preview";
 
+import { t } from "../i18n";
 /** Folder size: instant from Everything's index when available (or already known), otherwise
  *  on demand by walking the folder (which also counts files and sub-folders). */
 function FolderSize({ path, known }: { path: string; known?: number }) {
@@ -36,7 +37,7 @@ function FolderSize({ path, known }: { path: string; known?: number }) {
     try {
       setInfo(await api.folderSize(path, id));
     } catch (e) {
-      reportError(e, "Folder size");
+      reportError(e, t("Folder size"));
     } finally {
       setJob(null);
     }
@@ -45,25 +46,25 @@ function FolderSize({ path, known }: { path: string; known?: number }) {
     return (
       <span>
         {formatSize(info.bytes)} · {plural(info.files, "file")}, {plural(info.dirs, "folder")}
-        {info.skipped > 0 && <span className="muted"> ({info.skipped} not accessible)</span>}
+        {info.skipped > 0 && <span className="muted"> ({t("{n} not accessible", { n: info.skipped })})</span>}
       </span>
     );
   if (job)
     return (
       <span className="muted">
-        Calculating… <button className="link" onClick={() => api.cancelJob(job)}>Stop</button>
+        {t("Calculating…")}{" "}<button className="link" onClick={() => api.cancelJob(job)}>{t("Stop")}</button>
       </span>
     );
   if (indexed !== null)
     return (
       <span>
         {formatSize(indexed, true)}{" "}
-        <button className="link" onClick={run} title="Walk the folder to count its files and sub-folders">
-          Count items
+        <button className="link" onClick={run} title={t("Walk the folder to count its files and sub-folders")}>
+          {t("Count items")}
         </button>
       </span>
     );
-  return <button className="link" onClick={run}>Calculate</button>;
+  return <button className="link" onClick={run}>{t("Calculate")}</button>;
 }
 
 function Hash({ path }: { path: string }) {
@@ -72,7 +73,7 @@ function Hash({ path }: { path: string }) {
   useEffect(() => setHash(null), [path]);
   if (hash) return <span className="mono selectable hash">{hash}</span>;
   return busy ? (
-    <span className="muted">Computing…</span>
+    <span className="muted">{t("Computing…")}</span>
   ) : (
     <button
       className="link"
@@ -81,13 +82,13 @@ function Hash({ path }: { path: string }) {
         try {
           setHash(await api.hashFile(path, nextJobId()));
         } catch (e) {
-          reportError(e, "Hash");
+          reportError(e, t("Hash"));
         } finally {
           setBusy(false);
         }
       }}
     >
-      Compute SHA-256
+      {t("Compute SHA-256")}
     </button>
   );
 }
@@ -109,29 +110,29 @@ export function InfoPanel({ items, dirItem }: { items: FileItem[]; dirItem?: Fil
         <p className="muted">
           {folders > 0 && `${plural(folders, "folder")} · `}
           {formatSize(total)}
-          {folders > 0 && " + folders"}
+          {folders > 0 && t(" + folders")}
         </p>
       </div>
     );
   }
   const item = items[0] ?? dirItem;
-  if (!item) return <div className="info empty muted">No selection</div>;
+  if (!item) return <div className="info empty muted">{t("No selection")}</div>;
   const rows: [string, React.ReactNode][] = [
-    ["Kind", kindLabel(item.ext, item.isDir, item.link)],
-    ["Size", item.isDir ? <FolderSize path={item.path} known={item.sizeKnown ? item.size : undefined} /> : formatSize(item.size, true)],
-    ["Created", formatDateFull(item.created)],
-    ["Modified", formatDateFull(item.modified)],
-    ["Where", <span className="selectable break">{item.path}</span>],
+    [t("Kind"), kindLabel(item.ext, item.isDir, item.link)],
+    [t("Size"), item.isDir ? <FolderSize path={item.path} known={item.sizeKnown ? item.size : undefined} /> : formatSize(item.size, true)],
+    [t("Created"), formatDateFull(item.created)],
+    [t("Modified"), formatDateFull(item.modified)],
+    [t("Where"), <span className="selectable break">{item.path}</span>],
   ];
   const attrs = [
-    item.attrs & ATTR.READONLY && "Read-only",
-    item.attrs & ATTR.HIDDEN && "Hidden",
-    item.attrs & 0x4 && "System",
-    item.attrs & ATTR.COMPRESSED && "Compressed",
-    item.attrs & ATTR.ENCRYPTED && "Encrypted",
-    item.attrs & (ATTR.OFFLINE | ATTR.RECALL_ON_DATA_ACCESS) && "Online-only",
+    item.attrs & ATTR.READONLY && t("Read-only"),
+    item.attrs & ATTR.HIDDEN && t("Hidden"),
+    item.attrs & 0x4 && t("System"),
+    item.attrs & ATTR.COMPRESSED && t("Compressed"),
+    item.attrs & ATTR.ENCRYPTED && t("Encrypted"),
+    item.attrs & (ATTR.OFFLINE | ATTR.RECALL_ON_DATA_ACCESS) && t("Online-only"),
   ].filter(Boolean);
-  if (attrs.length) rows.push(["Attributes", attrs.join(", ")]);
+  if (attrs.length) rows.push([t("Attributes"), attrs.join(", ")]);
   if (!item.isDir && item.size < 4 * 1024 ** 3) rows.push(["SHA-256", <Hash path={item.path} />]);
   return (
     <div className="info">
@@ -148,7 +149,7 @@ export function InfoPanel({ items, dirItem }: { items: FileItem[]; dirItem?: Fil
         ))}
       </dl>
       <button className="btn subtle" onClick={() => properties(item.path)}>
-        Properties…
+        {t("Properties…")}
       </button>
     </div>
   );

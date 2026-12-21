@@ -15,6 +15,29 @@ pub fn prepare_window(window: &tauri::WebviewWindow) {
     }
 }
 
+/// Switches the window's backdrop material: "acrylic" (see-through blur of what is behind the window),
+/// "mica" (wallpaper tint, Windows 11) or "none" (solid). Returns false when Windows transparency is off.
+#[tauri::command]
+pub fn set_backdrop(window: tauri::WebviewWindow, kind: String) -> bool {
+    use tauri::window::{Effect, EffectState, EffectsBuilder};
+    let appearance = aurel_win::theme::appearance();
+    let effect = match kind.as_str() {
+        "acrylic" => Some(Effect::Acrylic),
+        "mica" if appearance.mica => Some(Effect::Mica),
+        "mica" => Some(Effect::Acrylic),
+        _ => None,
+    };
+    match effect {
+        Some(e) if appearance.transparency => window
+            .set_effects(EffectsBuilder::new().effect(e).state(EffectState::FollowsWindowActiveState).build())
+            .is_ok(),
+        _ => {
+            let _ = window.set_effects(None);
+            false
+        }
+    }
+}
+
 /// Opens an independent AUREL window, optionally at `path`.
 #[tauri::command]
 pub async fn new_window(app: AppHandle, state: State<'_, AppState>, path: Option<String>) -> Result<(), String> {

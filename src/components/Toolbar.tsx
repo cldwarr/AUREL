@@ -9,7 +9,9 @@ import {
   List,
   PanelRight,
   RotateCw,
+  History,
   Search,
+  SlidersHorizontal,
   TableProperties,
   X,
 } from "lucide-react";
@@ -21,16 +23,18 @@ import { everythingReady, useSearch } from "../state/search";
 import { useSettings, type ViewMode } from "../state/settings";
 import { labelForPath } from "../state/system";
 import { reportError, useUi } from "../state/ui";
-import { currentPath, useWorkspace, type PaneId } from "../state/workspace";
+import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/workspace";
+import { hasFilters } from "../lib/searchFilters";
 import { DRAG_MIME, readDrag } from "./dnd";
 import { dropOp, transfer } from "../actions";
 
+import { t } from "../i18n";
 const views: { id: ViewMode; icon: typeof List; label: string; key: string }[] = [
-  { id: "icons", icon: LayoutGrid, label: "Icons", key: "Ctrl+1" },
-  { id: "list", icon: List, label: "List", key: "Ctrl+2" },
-  { id: "details", icon: TableProperties, label: "Details", key: "Ctrl+3" },
-  { id: "columns", icon: Columns3, label: "Columns", key: "Ctrl+4" },
-  { id: "gallery", icon: GalleryHorizontalEnd, label: "Gallery", key: "Ctrl+5" },
+  { id: "icons", icon: LayoutGrid, label: t("Icons"), key: "Ctrl+1" },
+  { id: "list", icon: List, label: t("List"), key: "Ctrl+2" },
+  { id: "details", icon: TableProperties, label: t("Details"), key: "Ctrl+3" },
+  { id: "columns", icon: Columns3, label: t("Columns"), key: "Ctrl+4" },
+  { id: "gallery", icon: GalleryHorizontalEnd, label: t("Gallery"), key: "Ctrl+5" },
 ];
 
 function useTab(pane: PaneId) {
@@ -80,7 +84,7 @@ function AddressBar({ pane, path }: { pane: PaneId; path: string }) {
       if (r.isDir) navigate(r.path, pane);
       else await api.openPath(r.path);
     } catch (e) {
-      reportError(e, "Can't find");
+      reportError(e, t("Can't find"));
     }
   };
 
@@ -104,11 +108,12 @@ function AddressBar({ pane, path }: { pane: PaneId; path: string }) {
 
   const list: Crumb[] = crumbs(path, labelForPath);
   return (
-    <div ref={trail} className="breadcrumbs" onClick={(e) => e.target === e.currentTarget && setEditing(true)} title="Click to edit the path (Ctrl+L)">
+    <div ref={trail} className="breadcrumbs" onClick={(e) => e.target === e.currentTarget && setEditing(true)} title={t("Click to edit the path (Ctrl+L)")}>
       {list.map((c, i) => (
         <span key={c.path} className="crumb-wrap">
           {i > 0 && <ChevronRight size={13} className="crumb-sep" />}
           <button
+            data-drop-path={isVirtual(c.path) ? undefined : c.path}
             className={`crumb${i === list.length - 1 ? " current" : ""}${dropOn === c.path ? " drop" : ""}`}
             onClick={() => navigate(c.path, pane)}
             onAuxClick={(e) => e.button === 1 && useWorkspace.getState().newTab(pane, c.path, { background: true })}
@@ -135,37 +140,119 @@ function AddressBar({ pane, path }: { pane: PaneId; path: string }) {
   );
 }
 
-function SearchField({ pane, tabId, query }: { pane: PaneId; tabId: string; query: string }) {
+function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
   const ref = useRef<HTMLInputElement>(null);
   const focusSearch = useUi((s) => s.focusSearch);
   const activePane = useWorkspace((s) => s.activePane);
   const everything = useSearch((s) => everythingReady(s.status));
+  const history = useSearch((s) => s.history);
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(-1);
+  const query = tab.query;
+  const filtersOn = hasFilters(tab.filters);
   useEffect(() => {
     if (focusSearch && activePane === pane) ref.current?.focus();
   }, [focusSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+  const update = (patch: Partial<Tab>) => useWorkspace.getState().updateTab(pane, tab.id, patch);
+  const q = query.trim().toLowerCase();
+  const suggestions = open ? history.filter((h) => h.toLowerCase() !== q && (!q || h.toLowerCase().includes(q))).slice(0, 8) : [];
+  const pick = (s: string) => {
+    update({ query: s });
+    useSearch.getState().remember(s);
+    setOpen(false);
+    ref.current?.blur();
+  };
   return (
     <div className={`search${query ? " has-value" : ""}`}>
       <Search size={14} className="search-icon" />
       <input
         ref={ref}
-        placeholder={everything ? "Search with Everything" : "Filter this folder"}
-        title={everything ? "Searches this folder and its subfolders. Everything syntax works: ext:pdf  size:>100mb  dm:thisweek" : undefined}
+        placeholder={everything ? t("Search with Everything") : t("Filter this folder")}
+        title={everything ? t("Searches this folder and its subfolders. Everything syntax works: ext:pdf  size:>100mb  dm:thisweek") : undefined}
         value={query}
         spellCheck={false}
-        onChange={(e) => useWorkspace.getState().updateTab(pane, tabId, { query: e.target.value })}
+        role="combobox"
+        aria-expanded={suggestions.length > 0}
+        aria-autocomplete="list"
+        onFocus={() => {
+          setOpen(true);
+          setHi(-1);
+        }}
+        onBlur={() => {
+          setOpen(false);
+          useSearch.getState().remember(query);
+        }}
+        onChange={(e) => {
+          update({ query: e.target.value });
+          setOpen(true);
+          setHi(-1);
+        }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            useWorkspace.getState().updateTab(pane, tabId, { query: "" });
-            ref.current?.blur();
-          }
-          if (e.key === "Enter" || e.key === "ArrowDown") ref.current?.blur();
           e.stopPropagation();
+          if (e.key === "Escape") {
+            if (suggestions.length) return setOpen(false);
+            update({ query: "", filters: undefined, searchOpen: false });
+            ref.current?.blur();
+          } else if (e.key === "ArrowDown" && suggestions.length) {
+            e.preventDefault();
+            setHi((i) => Math.min(suggestions.length - 1, i + 1));
+          } else if (e.key === "ArrowUp" && suggestions.length) {
+            e.preventDefault();
+            setHi((i) => Math.max(-1, i - 1));
+          } else if (e.key === "Enter") {
+            if (hi >= 0 && suggestions[hi]) return pick(suggestions[hi]);
+            useSearch.getState().remember(query);
+            ref.current?.blur();
+          } else if (e.key === "ArrowDown") ref.current?.blur();
         }}
       />
+      <button
+        className={`search-filter${filtersOn || tab.searchOpen ? " on" : ""}`}
+        onClick={() => update({ searchOpen: !(tab.searchOpen || filtersOn), ...(tab.searchOpen || filtersOn ? { filters: undefined } : {}) })}
+        title={t("Filters: kind, size, date")}
+        aria-label={t("Filters: kind, size, date")}
+        aria-pressed={filtersOn || !!tab.searchOpen}
+      >
+        <SlidersHorizontal size={12} />
+      </button>
       {query && (
-        <button className="search-clear" onClick={() => useWorkspace.getState().updateTab(pane, tabId, { query: "" })} aria-label="Clear">
+        <button className="search-clear" onClick={() => update({ query: "" })} aria-label={t("Clear")}>
           <X size={12} strokeWidth={2.4} />
         </button>
+      )}
+      {suggestions.length > 0 && (
+        <div
+          className="search-history"
+          role="listbox"
+          onMouseDown={(e) => e.preventDefault()}
+          // fixed, so the toolbar (which clips its overflow in narrow panes) can't cut it off
+          style={(() => {
+            const r = ref.current?.getBoundingClientRect();
+            return r ? { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right), width: Math.max(r.width, 260) } : undefined;
+          })()}
+        >
+          <div className="sh-title muted">{t("Recent searches")}</div>
+          {suggestions.map((s, i) => (
+            <div key={s} role="option" aria-selected={i === hi} className={`sh-item${i === hi ? " active" : ""}`} onClick={() => pick(s)} onMouseEnter={() => setHi(i)}>
+              <History size={12} className="muted" />
+              <span className="truncate grow">{s}</span>
+              <button
+                className="sh-remove"
+                aria-label={t("Remove from history")}
+                title={t("Remove from history")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useSearch.getState().forget(s);
+                }}
+              >
+                <X size={11} />
+              </button>
+            </div>
+          ))}
+          <button className="link small sh-clear" onClick={() => useSearch.getState().clearHistory()}>
+            {t("Clear search history")}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -193,7 +280,7 @@ export function Toolbar({ pane }: { pane: PaneId }) {
   return (
     <div className="toolbar">
       <div className="tb-group nav">
-        <button className="tb-btn" disabled={tab.index === 0} onClick={() => w().back(pane)} onContextMenu={(e) => historyMenu(e, -1)} title="Back (Alt+←)">
+        <button className="tb-btn" disabled={tab.index === 0} onClick={() => w().back(pane)} onContextMenu={(e) => historyMenu(e, -1)} title={t("Back (Alt+←)")}>
           <ChevronLeft size={19} />
         </button>
         <button
@@ -201,14 +288,14 @@ export function Toolbar({ pane }: { pane: PaneId }) {
           disabled={tab.index >= tab.history.length - 1}
           onClick={() => w().forward(pane)}
           onContextMenu={(e) => historyMenu(e, 1)}
-          title="Forward (Alt+→)"
+          title={t("Forward (Alt+→)")}
         >
           <ChevronRight size={19} />
         </button>
-        <button className="tb-btn" disabled={isVirtual(path)} onClick={() => goUp(pane)} title="Up one level (Alt+↑)">
+        <button className="tb-btn" disabled={isVirtual(path)} onClick={() => goUp(pane)} title={t("Up one level (Alt+↑)")}>
           <ArrowUp size={16} />
         </button>
-        <button className="tb-btn" onClick={() => refresh(pane)} title="Refresh (F5)">
+        <button className="tb-btn" onClick={() => refresh(pane)} title={t("Refresh (F5)")}>
           <RotateCw size={14} />
         </button>
       </div>
@@ -216,10 +303,10 @@ export function Toolbar({ pane }: { pane: PaneId }) {
         <AddressBar pane={pane} path={path} />
       </div>
       <div className="tb-group">
-        <button className="tb-btn" disabled={isVirtual(path)} onClick={() => void newFolder()} title="New folder (Ctrl+Shift+N)">
+        <button className="tb-btn" disabled={isVirtual(path)} onClick={() => void newFolder()} title={t("New folder (Ctrl+Shift+N)")}>
           <FolderPlus size={16} />
         </button>
-        <div className="segmented" role="radiogroup" aria-label="View">
+        <div className="segmented" role="radiogroup" aria-label={t("View")}>
           {views.map((v) => (
             <button
               key={v.id}
@@ -233,11 +320,11 @@ export function Toolbar({ pane }: { pane: PaneId }) {
             </button>
           ))}
         </div>
-        <button className={`tb-btn${showPreview ? " on" : ""}`} onClick={() => set({ showPreview: !showPreview })} title="Preview pane (Alt+P)">
+        <button className={`tb-btn${showPreview ? " on" : ""}`} onClick={() => set({ showPreview: !showPreview })} title={t("Preview pane (Alt+P)")}>
           <PanelRight size={16} />
         </button>
       </div>
-      <SearchField pane={pane} tabId={tab.id} query={tab.query} />
+      <SearchField pane={pane} tab={tab} />
     </div>
   );
 }

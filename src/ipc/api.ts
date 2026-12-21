@@ -41,6 +41,10 @@ export const api = {
     }
     return res;
   },
+  /** Native OLE drag of files (to other apps or back into AUREL). */
+  startDrag: (paths: string[]) => invoke<"none" | "copy" | "move" | "link">("start_drag", { paths }),
+  keyState: () => invoke<{ ctrl: boolean; shift: boolean; alt: boolean }>("key_state"),
+  setBackdrop: (kind: "acrylic" | "mica" | "none") => invoke<boolean>("set_backdrop", { kind }),
   listSubdirs: (path: string, includeHidden: boolean) => invoke<RawEntry[]>("list_subdirs", { path, includeHidden }),
   stat: (path: string) => invoke<RawEntry>("stat", { path }),
   details: (path: string) => invoke<Details>("details", { path }),
@@ -48,6 +52,8 @@ export const api = {
   createFolder: (parent: string, name?: string) => invoke<string>("create_folder", { parent, name }),
   createFile: (parent: string, name: string) => invoke<string>("create_file", { parent, name }),
   rename: (path: string, newName: string) => invoke<string>("rename", { path, newName }),
+  /** All-or-nothing; resolves to the pairs that undo it. */
+  batchRename: (items: { path: string; newName: string }[]) => invoke<{ path: string; newName: string }[]>("batch_rename", { items }),
   deletePermanent: (paths: string[]) => invoke<void>("delete_permanent", { paths }),
   setAttributes: (path: string, readonly?: boolean, hidden?: boolean) =>
     invoke<void>("set_attributes", { path, readonly, hidden }),

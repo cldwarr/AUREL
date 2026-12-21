@@ -26,6 +26,10 @@ export interface Settings {
   theme: ThemeChoice;
   accent: string; // "system" or #rrggbb
   glass: boolean;
+  /** UI language; changing it reloads the window (see i18n). */
+  language?: "system" | "en" | "ru";
+  /** Backdrop behind the translucent sidebar: see-through Acrylic or wallpaper-tinted Mica. */
+  material: "acrylic" | "mica";
   showHidden: boolean;
   showSystem: boolean;
   showExtensions: boolean;
@@ -52,6 +56,7 @@ const defaults: Settings = {
   theme: "system",
   accent: "system",
   glass: true,
+  material: "acrylic",
   showHidden: false,
   showSystem: false,
   showExtensions: true,

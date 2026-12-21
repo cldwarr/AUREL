@@ -51,6 +51,7 @@ pub fn run() {
             commands::fs::create_folder,
             commands::fs::create_file,
             commands::fs::rename,
+            commands::fs::batch_rename,
             commands::fs::delete_permanent,
             commands::fs::set_attributes,
             commands::fs::needs_confirmation,
@@ -82,6 +83,8 @@ pub fn run() {
             commands::shell::open_in_explorer,
             commands::shell::properties,
             commands::shell::shell_menu,
+            commands::shell::start_drag,
+            commands::shell::key_state,
             commands::transfer::transfer_start,
             commands::transfer::transfer_answer,
             commands::transfer::transfer_pause,
@@ -90,6 +93,7 @@ pub fn run() {
             commands::transfer::transfer_list,
             commands::window::new_window,
             commands::window::app_ready,
+            commands::window::set_backdrop,
         ])
         .run(tauri::generate_context!())
         .expect("error while running AUREL");
