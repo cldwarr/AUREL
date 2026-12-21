@@ -1,0 +1,96 @@
+//! Thin Tauri host: adapts the AUREL engines (`aurel-fs`, `aurel-transfer`, `aurel-win`)
+//! to IPC commands, events and the `thumb://` protocol. No business logic lives here.
+
+mod commands;
+mod state;
+mod thumbs;
+mod watch;
+
+use state::{AppState, Pending};
+use std::sync::Arc;
+use tauri::Manager;
+
+pub fn run() {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("AUREL_LOG").unwrap_or_else(|_| "info".into()))
+        .init();
+
+    tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("thumb", thumbs::handle)
+        .setup(|app| {
+            aurel_win::com::init_sta(); // no-op if OLE is already initialized on the UI thread
+            app.manage(AppState {
+                shell: aurel_win::com::StaPool::new("aurel-shell", 2),
+                thumbs: Arc::new(aurel_win::com::StaPool::new("aurel-thumb", 4)),
+                images: Arc::new(aurel_win::icons::ImageCache::new(96 * 1024 * 1024)),
+                transfers: aurel_transfer::TransferQueue::new(),
+                pending: Arc::new(Pending::default()),
+                jobs: Default::default(),
+                watchers: watch::Watchers::new(app.handle().clone()),
+                window_seq: Default::default(),
+            });
+            if let Some(w) = app.get_webview_window("main") {
+                commands::window::prepare_window(&w);
+            }
+            tracing::info!("AUREL started");
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                if window.app_handle().webview_windows().is_empty() {
+                    window.app_handle().state::<AppState>().transfers.cancel_all();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::fs::list_dir,
+            commands::fs::list_subdirs,
+            commands::fs::stat,
+            commands::fs::details,
+            commands::fs::resolve_path,
+            commands::fs::create_folder,
+            commands::fs::create_file,
+            commands::fs::rename,
+            commands::fs::delete_permanent,
+            commands::fs::set_attributes,
+            commands::fs::needs_confirmation,
+            commands::fs::preview_text,
+            commands::fs::folder_size,
+            commands::fs::hash_file,
+            commands::fs::cancel_job,
+            commands::fs::watch_dir,
+            commands::fs::unwatch_dir,
+            commands::search::everything_status,
+            commands::search::everything_search,
+            commands::search::everything_folder_sizes,
+            commands::search::everything_folder_size,
+            commands::shell::known_folders,
+            commands::shell::drives,
+            commands::shell::appearance,
+            commands::shell::recycle,
+            commands::shell::recycle_list,
+            commands::shell::recycle_restore,
+            commands::shell::recycle_purge,
+            commands::shell::recycle_empty,
+            commands::shell::recycle_info,
+            commands::shell::clipboard_set,
+            commands::shell::clipboard_get,
+            commands::shell::clipboard_text,
+            commands::shell::open_path,
+            commands::shell::open_with,
+            commands::shell::run_as_admin,
+            commands::shell::open_in_explorer,
+            commands::shell::properties,
+            commands::shell::shell_menu,
+            commands::transfer::transfer_start,
+            commands::transfer::transfer_answer,
+            commands::transfer::transfer_pause,
+            commands::transfer::transfer_resume,
+            commands::transfer::transfer_cancel,
+            commands::transfer::transfer_list,
+            commands::window::new_window,
+            commands::window::app_ready,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running AUREL");
+}

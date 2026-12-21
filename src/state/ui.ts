@@ -1,0 +1,106 @@
+import { create } from "zustand";
+import type { FsError } from "../ipc/types";
+
+export interface MenuItem {
+  id: string;
+  label: string;
+  shortcut?: string;
+  icon?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  checked?: boolean;
+  separator?: boolean;
+  submenu?: MenuItem[];
+  run?: () => void;
+}
+
+export interface ContextMenuState {
+  x: number;
+  y: number;
+  items: MenuItem[];
+}
+
+export interface Toast {
+  id: number;
+  message: string;
+  tone: "info" | "error" | "success";
+  action?: { label: string; run: () => void };
+}
+
+export interface PromptState {
+  title: string;
+  value: string;
+  placeholder?: string;
+  confirmLabel?: string;
+  resolve: (value: string | null) => void;
+}
+
+export interface ConfirmState {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  danger?: boolean;
+  resolve: (ok: boolean) => void;
+}
+
+interface UiStore {
+  menu: ContextMenuState | null;
+  toasts: Toast[];
+  confirm: ConfirmState | null;
+  prompt: PromptState | null;
+  renaming: { tab: string; path: string } | null;
+  quickLook: boolean;
+  settingsOpen: boolean;
+  transfersOpen: boolean;
+  infoPath: string | null;
+  focusAddress: number;
+  focusSearch: number;
+  openMenu: (m: ContextMenuState) => void;
+  closeMenu: () => void;
+  toast: (message: string, tone?: Toast["tone"], action?: Toast["action"]) => void;
+  dismissToast: (id: number) => void;
+  set: (patch: Partial<Omit<UiStore, "set">>) => void;
+}
+
+let toastSeq = 0;
+
+export const useUi = create<UiStore>((set) => ({
+  menu: null,
+  toasts: [],
+  confirm: null,
+  prompt: null,
+  renaming: null,
+  quickLook: false,
+  settingsOpen: false,
+  transfersOpen: false,
+  infoPath: null,
+  focusAddress: 0,
+  focusSearch: 0,
+  openMenu: (menu) => set({ menu }),
+  closeMenu: () => set({ menu: null }),
+  toast: (message, tone = "info", action) => {
+    const id = ++toastSeq;
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, message, tone, action }] }));
+    window.setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), action ? 7000 : 4200);
+  },
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  set: (patch) => set(patch),
+}));
+
+export const ui = () => useUi.getState();
+
+export function confirmDialog(opts: Omit<ConfirmState, "resolve">): Promise<boolean> {
+  return new Promise((resolve) => ui().set({ confirm: { ...opts, resolve } }));
+}
+
+export function promptDialog(opts: Omit<PromptState, "resolve">): Promise<string | null> {
+  return new Promise((resolve) => ui().set({ prompt: { ...opts, resolve } }));
+}
+
+export function reportError(e: unknown, context?: string) {
+  const err = e as FsError;
+  if (err?.kind === "Cancelled") return;
+  const msg = err?.message ?? String(e);
+  ui().toast(context ? `${context}: ${msg}` : msg, "error");
+  console.error(context, e);
+}

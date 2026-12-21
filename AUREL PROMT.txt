@@ -1,0 +1,719 @@
+# AUREL — Next-Generation Windows File Manager
+
+## 1. PROJECT OVERVIEW
+
+You are a senior systems architect, Rust engineer, Windows API specialist, and world-class UI/UX designer.
+
+Your task is to design and develop **AUREL**, a complete replacement for Windows File Explorer.
+
+AUREL must provide the full functionality of Windows Explorer while introducing a radically more refined, elegant, fluid, and modern interface inspired by Apple's design philosophy.
+
+This is NOT a simple file browser, visual redesign, or prototype.
+
+It must be a production-grade desktop application capable of replacing Windows Explorer in everyday use.
+
+### Core philosophy
+
+- Apple-level design quality.
+- Native Windows integration.
+- Rust-first architecture.
+- Extremely high performance.
+- Minimal resource consumption.
+- Smooth animations and transitions.
+- Modular, maintainable architecture.
+- Reliability above visual gimmicks.
+
+The application should feel like a native operating system component rather than a third-party utility.
+
+---
+
+## 2. PROJECT IDENTITY
+
+Application name: AUREL
+
+Platform: Windows 11 (primary), Windows 10 (secondary).
+
+Architecture: x64.
+
+Preferred technologies:
+
+- Rust for core application logic.
+- Tauri 2 for desktop application infrastructure, if it meets performance and integration requirements.
+- TypeScript for frontend logic.
+- React for UI components.
+- CSS for styling and animations.
+- Native Windows APIs for filesystem and OS integration.
+
+Evaluate the architecture before implementation. If Tauri introduces limitations for critical Explorer functionality, implement those components through native Rust modules or Windows APIs.
+
+Do not use Electron.
+
+Do not sacrifice performance for development convenience.
+
+---
+
+## 3. DESIGN LANGUAGE
+
+The interface must follow Apple's design philosophy.
+
+Reference products:
+
+- macOS Finder.
+- macOS Sequoia / Tahoe.
+- Apple Files on iPadOS.
+- Apple Music.
+- Modern Apple system settings.
+
+IMPORTANT: Do not directly copy Apple's interface. Create an original design system inspired by its visual language.
+
+### Visual characteristics
+
+- Extremely clean layout.
+- Refined typography.
+- Precise spacing and alignment.
+- Subtle translucency.
+- Carefully controlled blur.
+- Soft shadows.
+- Elegant rounded corners.
+- Restrained use of color.
+- Smooth micro-interactions.
+- Consistent visual hierarchy.
+
+### Interface themes
+
+Implement:
+
+1. Light mode.
+2. Dark mode.
+3. System theme synchronization.
+4. Custom accent colors.
+
+### Design details
+
+- Native-feeling window controls.
+- Custom title bar.
+- Refined toolbar.
+- Beautiful contextual menus.
+- Smooth hover states.
+- Animated selection.
+- Subtle transitions between views.
+- High-quality icons.
+- Consistent visual language across every screen.
+
+Avoid:
+- Excessive glassmorphism.
+- Oversized UI elements.
+- Unnecessary gradients.
+- Excessive borders.
+- Generic dashboard aesthetics.
+- Gaming-style interfaces.
+- Excessive animations.
+
+The result should look like something Apple could realistically ship.
+
+---
+
+## 4. CORE FILE MANAGEMENT
+
+AUREL must support the complete everyday functionality of Windows Explorer.
+
+### File operations
+
+- Create files and folders.
+- Rename files and folders.
+- Copy.
+- Cut.
+- Paste.
+- Move.
+- Delete.
+- Permanently delete.
+- Restore from Recycle Bin.
+- Drag and drop.
+- Multi-selection.
+- Range selection.
+- Keyboard shortcuts.
+- File properties.
+- Open with.
+- Default application associations.
+- File extension visibility.
+- Hidden files visibility.
+- Protected system files handling.
+- File size calculation.
+- Folder size calculation.
+- File timestamps.
+- File permissions.
+
+Operations must support large files and directories without freezing the interface.
+
+### Clipboard
+
+Fully implement Windows clipboard integration:
+
+- Ctrl+C.
+- Ctrl+X.
+- Ctrl+V.
+- File copy and move operations.
+- Clipboard interoperability with other Windows applications.
+- Support for external file managers.
+
+### File deletion
+
+Integrate with the actual Windows Recycle Bin.
+
+Never implement a fake recycle bin that is disconnected from the operating system.
+
+---
+
+## 5. NAVIGATION SYSTEM
+
+Implement a comprehensive navigation system.
+
+### Sidebar
+
+Include:
+
+- Home.
+- Desktop.
+- Downloads.
+- Documents.
+- Pictures.
+- Music.
+- Videos.
+- This PC.
+- Local disks.
+- Network locations.
+- Recycle Bin.
+- Quick Access / Favorites.
+- Custom pinned folders.
+
+Allow users to:
+- Pin and unpin folders.
+- Reorder sidebar items.
+- Create custom sections.
+- Collapse and expand sections.
+- Navigate between locations.
+
+### Navigation toolbar
+
+- Back.
+- Forward.
+- Up one level.
+- Refresh.
+- Address bar.
+- Breadcrumb navigation.
+- Search.
+- New folder.
+- View settings.
+
+### Tabs
+
+Implement a complete tab system:
+
+- Multiple tabs.
+- Drag tabs to reorder.
+- Duplicate tabs.
+- Close tabs.
+- Restore previously closed tabs.
+- Independent navigation history per tab.
+- Middle-click to close.
+- Keyboard shortcuts.
+- Drag files between tabs.
+
+### Multi-window support
+
+Allow multiple independent application windows.
+
+---
+
+## 6. FILE VIEWS
+
+Implement multiple viewing modes.
+
+### Icon view
+- Multiple icon sizes.
+- Grid alignment.
+- Dynamic spacing.
+
+### List view
+- Compact rows.
+- Configurable columns.
+- Sorting.
+- Column resizing.
+
+### Details view
+- Name.
+- Date modified.
+- Type.
+- Size.
+- Date created.
+- Attributes.
+
+### Gallery view
+- Large visual previews.
+- Image thumbnails.
+- Video previews.
+- Document previews.
+
+### Preview pane
+
+Provide a contextual preview of selected files without opening external applications.
+
+Support common image, text, video, audio, and document formats where technically possible.
+
+Use Windows Shell thumbnail and preview handlers when appropriate.
+
+---
+
+## 7. SEARCH ENGINE
+
+Build a fast and reliable search system.
+
+Features:
+
+- Instant filename search.
+- Search by extension.
+- Search by file type.
+- Search by size.
+- Search by modification date.
+- Search by content where supported.
+- Search filters.
+- Search history.
+
+Integrate with Windows Search where appropriate.
+
+For fallback indexing, implement an efficient Rust-based indexing engine.
+
+Do not recursively scan the entire disk every time the user searches.
+
+Implement:
+- Incremental indexing.
+- Background indexing.
+- Filesystem change monitoring.
+- Index caching.
+- Configurable excluded directories.
+
+Search must remain responsive during heavy filesystem activity.
+
+---
+
+## 8. WINDOWS INTEGRATION
+
+This is one of the most important parts of the project.
+
+AUREL must integrate deeply with Windows.
+
+Implement:
+
+- Windows Shell integration.
+- Native file associations.
+- Context menu integration.
+- Windows drag-and-drop.
+- NTFS support.
+- Network shares.
+- Mapped drives.
+- USB drives.
+- External storage.
+- MTP devices where feasible.
+- UNC paths.
+- SMB network locations.
+- Administrative permissions.
+- UAC elevation when required.
+- Symbolic links.
+- Junctions.
+- Hard links where supported.
+- File attributes.
+- NTFS alternate data streams where relevant.
+
+### Context menus
+
+Support Windows context menus.
+
+Where possible, use native Windows Shell context menu handlers to preserve compatibility with installed applications.
+
+Support:
+- Open.
+- Open with.
+- Copy path.
+- Rename.
+- Delete.
+- Properties.
+- Compress.
+- Extract.
+- Share.
+- Third-party application actions.
+
+Do not create a simplified context menu that breaks existing Windows functionality.
+
+### File dialogs
+
+Integrate with native Windows dialogs where appropriate.
+
+Ensure compatibility with applications that use standard Windows file dialogs.
+
+---
+
+## 9. PERFORMANCE ENGINEERING
+
+Performance is a primary requirement.
+
+AUREL should feel faster and more responsive than Windows Explorer.
+
+### Rust backend
+
+Use Rust for:
+
+- Filesystem operations.
+- Directory enumeration.
+- File metadata.
+- Search indexing.
+- File transfer.
+- Background jobs.
+- Filesystem monitoring.
+- Windows API integration.
+
+### Performance requirements
+
+- Asynchronous filesystem operations.
+- Virtualized file lists.
+- Lazy thumbnail generation.
+- Thumbnail caching.
+- Efficient memory management.
+- Minimal unnecessary allocations.
+- Background worker pools.
+- Cancellation of long-running operations.
+- Incremental UI updates.
+
+Never block the UI thread during filesystem operations.
+
+### Large directory handling
+
+The application must remain responsive when opening directories containing:
+
+- 10,000 files.
+- 50,000 files.
+- 100,000+ files.
+
+Use virtualization and incremental rendering.
+
+Do not load every thumbnail into memory simultaneously.
+
+### Resource consumption
+
+Optimize for:
+- Low idle CPU usage.
+- Low RAM consumption.
+- Fast startup.
+- Minimal background activity.
+- Efficient GPU usage.
+- Minimal disk I/O.
+
+Avoid unnecessary background services.
+
+---
+
+## 10. FILE TRANSFER ENGINE
+
+Build a dedicated transfer subsystem.
+
+Features:
+
+- Multiple simultaneous transfers.
+- Pause and resume.
+- Cancel operations.
+- Transfer queue.
+- Progress indicators.
+- Transfer speed.
+- Estimated remaining time.
+- Error handling.
+- Conflict resolution.
+
+Conflict options:
+
+- Replace.
+- Skip.
+- Rename.
+- Compare files.
+- Apply to all.
+
+Ensure that interrupted operations do not leave the filesystem in an inconsistent state.
+
+---
+
+## 11. ADDITIONAL FEATURES
+
+Implement:
+
+### Archives
+- ZIP extraction.
+- ZIP creation.
+- TAR support.
+- 7Z support where practical.
+- Archive browsing.
+
+### Storage management
+- Disk usage.
+- Available space.
+- Drive information.
+- Volume labels.
+- Drive properties.
+
+### File information
+- Detailed metadata.
+- File hashes.
+- Permissions.
+- File attributes.
+
+### Productivity
+- Favorites.
+- Tags.
+- Recent files.
+- Recent locations.
+- Custom bookmarks.
+- Split-pane browsing.
+- Batch renaming.
+- Duplicate file detection.
+
+---
+
+## 12. ARCHITECTURE
+
+Build a modular architecture.
+
+Separate the project into logical components:
+
+- Core application.
+- Filesystem engine.
+- Windows integration layer.
+- Navigation system.
+- Search engine.
+- Thumbnail engine.
+- Transfer engine.
+- UI component library.
+- Settings system.
+- Plugin architecture.
+
+Avoid tightly coupled modules.
+
+Every major subsystem should be independently testable.
+
+Use clear interfaces between frontend and backend.
+
+Implement structured logging and error reporting.
+
+---
+
+## 13. RELIABILITY AND SECURITY
+
+The application must:
+
+- Never silently overwrite files.
+- Handle permission errors correctly.
+- Handle locked files.
+- Handle unavailable network drives.
+- Handle disconnected external drives.
+- Protect system directories from accidental destructive operations.
+- Avoid unnecessary administrator privileges.
+- Correctly handle Unicode filenames.
+- Support long Windows paths.
+- Properly handle symbolic links and junctions.
+- Prevent path traversal vulnerabilities.
+
+Use safe Rust wherever possible.
+
+---
+
+## 14. DEVELOPMENT PROCESS
+
+Do not attempt to implement the entire application in one enormous source file.
+
+Work incrementally.
+
+### Phase 1 — Architecture
+
+- Analyze requirements.
+- Evaluate technology choices.
+- Design project architecture.
+- Define module boundaries.
+- Create the development roadmap.
+- Establish coding standards.
+
+### Phase 2 — Foundation
+
+- Initialize project.
+- Configure Rust backend.
+- Configure frontend.
+- Implement application window.
+- Implement design system.
+- Implement navigation shell.
+
+### Phase 3 — Core functionality
+
+- Directory navigation.
+- File listing.
+- File operations.
+- Clipboard.
+- Context menus.
+- File properties.
+
+### Phase 4 — Advanced functionality
+
+- Tabs.
+- Search.
+- Preview.
+- Thumbnails.
+- Transfer engine.
+- Archives.
+- Network drives.
+
+### Phase 5 — Windows integration
+
+- Shell integration.
+- Native context menus.
+- File associations.
+- Windows dialogs.
+- Drag-and-drop interoperability.
+
+### Phase 6 — Optimization
+
+- Benchmarking.
+- Memory profiling.
+- CPU profiling.
+- Large directory testing.
+- Startup optimization.
+- UI performance testing.
+
+### Phase 7 — Release
+
+- Installer.
+- Uninstaller.
+- Update mechanism.
+- Crash reporting.
+- Settings migration.
+- Documentation.
+
+---
+
+## 15. TESTING REQUIREMENTS
+
+Create automated tests for critical functionality.
+
+Test:
+- File operations.
+- Folder operations.
+- Large directory enumeration.
+- Unicode paths.
+- Long paths.
+- Permissions.
+- Network locations.
+- Interrupted transfers.
+- Clipboard operations.
+- Search indexing.
+- Tab navigation.
+
+Test on real Windows 11 environments.
+
+Do not declare a feature complete simply because its interface exists.
+
+A feature is complete only when its backend works, edge cases are handled, and it has been tested.
+
+---
+
+## 16. FINAL PRODUCT EXPECTATION
+
+AUREL should ultimately feel like a premium native Windows application designed by Apple's software engineering and design teams.
+
+It must combine:
+
+- The visual refinement of macOS.
+- The flexibility of Windows Explorer.
+- The performance of optimized native Rust software.
+- The functionality expected from a professional file manager.
+
+The final product must be stable enough to replace Windows Explorer for everyday use.
+
+### IMPORTANT WORKING INSTRUCTIONS
+
+1. Start by inspecting the development environment.
+2. Create a detailed architecture and implementation plan.
+3. Identify Windows APIs required for full compatibility.
+4. Identify potential limitations of Tauri and propose solutions.
+5. Establish a modular project structure.
+6. Implement the application in small, testable stages.
+7. Maintain a DEVELOPMENT.md file tracking completed features, outstanding tasks, and known issues.
+8. Never replace actual functionality with visual placeholders.
+9. Never compromise core Windows compatibility for aesthetics.
+10. Make autonomous engineering decisions where appropriate.
+
+Do not stop after creating a mockup or initial interface.
+
+The goal is a complete, production-quality application.
+
+## 17. PREMIUM FEATURES — MANDATORY
+
+These features are mandatory parts of AUREL, not optional future enhancements.
+
+### 17.1 Column View
+
+Implement a native Finder-inspired Column View.
+
+- Hierarchical navigation through multiple columns.
+- Each column represents a directory level.
+- Selecting a folder opens its contents in the next column.
+- Selecting a file displays its preview.
+- Smooth horizontal navigation.
+- Automatic column sizing.
+- Horizontal scrolling.
+- Keyboard navigation.
+- Configurable column widths.
+
+### 17.2 Dual Pane
+
+Implement a fully functional dual-pane file management system.
+
+- Two independent navigation panels.
+- Independent tabs and navigation history.
+- Drag and drop between panels.
+- Copy and move operations between panels.
+- Independent sorting and view modes.
+- Synchronization options.
+- Keyboard shortcuts for switching panels.
+- Resizable divider.
+
+### 17.3 Quick Look
+
+Implement a dedicated Quick Look preview system.
+
+Pressing Space while selecting a file opens an instant preview overlay.
+
+Requirements:
+- No need to launch the associated application.
+- Image previews.
+- Video previews.
+- Audio previews.
+- PDF previews.
+- Text previews.
+- Document previews where supported.
+- Keyboard navigation between selected files.
+- Smooth opening and closing animations.
+- Escape closes the preview.
+- Efficient thumbnail and preview caching.
+
+Use native Windows preview handlers where possible and implement custom preview handlers where necessary.
+
+### 17.4 Adaptive Glass UI
+
+Create a dedicated visual system for translucent interface elements.
+
+- Adaptive translucent sidebar.
+- Subtle background blur.
+- Layered surfaces.
+- Dynamic transparency.
+- Light and dark appearance.
+- Native Windows backdrop integration where appropriate.
+- Mica / Acrylic effects where supported.
+- Graceful fallback on unsupported Windows configurations.
+- Carefully tuned contrast and readability.
+
+Glass effects must never compromise text readability or application performance.
+
+All four features must be integrated into the main architecture and design system, not implemented as disconnected experimental components.

@@ -1,0 +1,36 @@
+[package]
+name = "aurel-win"
+description = "AUREL Windows integration: Shell, COM, Recycle Bin, clipboard, context menus, icons"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aurel-fs.workspace = true
+serde.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+png = "0.17"
+windows-core.workspace = true
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+  "Win32_System_Registry",
+  "Win32_System_SystemServices",
+  "Win32_System_Variant",
+  "Win32_NetworkManagement_WNet",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true

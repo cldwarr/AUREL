@@ -1,0 +1,16 @@
+[package]
+name = "aurel-transfer"
+description = "AUREL transfer engine: copy/move with queue, progress, pause, cancel and conflict resolution"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aurel-fs.workspace = true
+serde.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile.workspace = true

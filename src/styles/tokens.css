@@ -1,0 +1,143 @@
+/* AUREL design tokens.
+   Accent is injected at runtime as --accent-rgb ("r, g, b") from the system or the user's choice. */
+
+:root {
+  --accent-rgb: 10, 132, 255;
+  --accent: rgb(var(--accent-rgb));
+  --accent-soft: rgba(var(--accent-rgb), 0.14);
+  --accent-softer: rgba(var(--accent-rgb), 0.08);
+  --accent-ring: rgba(var(--accent-rgb), 0.45);
+  --on-accent: #fff;
+
+  --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 20px;
+
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 24px;
+
+  --titlebar-h: 40px;
+  --toolbar-h: 44px;
+  --row-h: 28px;
+  --status-h: 26px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --t-fast: 110ms;
+  --t-med: 180ms;
+  --t-slow: 260ms;
+}
+
+/* ---------- Light ---------- */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --window: #eeeef1;
+  --sidebar: #e9e9ed;
+  --content: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --elevated: rgba(252, 252, 253, 0.96);
+  --text: #1d1d1f;
+  --text-2: #6e6e73;
+  --text-3: #a1a1a6;
+  --separator: rgba(0, 0, 0, 0.085);
+  --separator-strong: rgba(0, 0, 0, 0.14);
+  --hover: rgba(0, 0, 0, 0.045);
+  --press: rgba(0, 0, 0, 0.08);
+  --selection-inactive: rgba(0, 0, 0, 0.075);
+  --field: rgba(0, 0, 0, 0.045);
+  --field-focus: #ffffff;
+  --shadow-pop: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 8px 28px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --shadow-dialog: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 24px 64px rgba(0, 0, 0, 0.22);
+  --scrim: rgba(0, 0, 0, 0.18);
+  --danger: #e5383b;
+  --success: #1f9d55;
+  --warning: #d98a00;
+  --folder-back: color-mix(in srgb, var(--accent) 62%, #ffffff);
+  --folder-front: color-mix(in srgb, var(--accent) 78%, #ffffff);
+  --scrollbar: rgba(0, 0, 0, 0.22);
+}
+
+/* ---------- Dark ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --window: #1c1c1e;
+  --sidebar: #232326;
+  --content: #1b1b1d;
+  --surface: #242427;
+  --surface-2: #2a2a2d;
+  --elevated: rgba(44, 44, 48, 0.97);
+  --text: #f5f5f7;
+  --text-2: #a1a1a6;
+  --text-3: #6e6e73;
+  --separator: rgba(255, 255, 255, 0.08);
+  --separator-strong: rgba(255, 255, 255, 0.14);
+  --hover: rgba(255, 255, 255, 0.06);
+  --press: rgba(255, 255, 255, 0.1);
+  --selection-inactive: rgba(255, 255, 255, 0.1);
+  --field: rgba(255, 255, 255, 0.07);
+  --field-focus: rgba(255, 255, 255, 0.1);
+  --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 10px 32px rgba(0, 0, 0, 0.5);
+  --shadow-dialog: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 24px 70px rgba(0, 0, 0, 0.6);
+  --scrim: rgba(0, 0, 0, 0.4);
+  --danger: #ff5f57;
+  --success: #32d74b;
+  --warning: #ffb340;
+  --folder-back: color-mix(in srgb, var(--accent) 70%, #0b0b0c);
+  --folder-front: color-mix(in srgb, var(--accent) 88%, #ffffff);
+  --scrollbar: rgba(255, 255, 255, 0.24);
+}
+
+/* ---------- Adaptive glass (Mica behind a translucent sidebar) ---------- */
+[data-glass="true"][data-theme="light"] {
+  --window: transparent;
+  --sidebar: rgba(236, 236, 242, 0.5);
+  --content: rgba(255, 255, 255, 0.94);
+  --elevated: rgba(250, 250, 252, 0.88);
+}
+[data-glass="true"][data-theme="dark"] {
+  --window: transparent;
+  --sidebar: rgba(30, 30, 34, 0.42);
+  --content: rgba(26, 26, 28, 0.93);
+  --elevated: rgba(46, 46, 50, 0.86);
+}
+/* inactive windows: Mica turns flat, keep contrast stable */
+[data-glass="true"][data-active="false"][data-theme="light"] {
+  --sidebar: rgba(236, 236, 240, 0.82);
+}
+[data-glass="true"][data-active="false"][data-theme="dark"] {
+  --sidebar: rgba(34, 34, 37, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-med: 0ms;
+    --t-slow: 0ms;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --separator: rgba(0, 0, 0, 0.3);
+    --text-2: #3a3a3c;
+  }
+}

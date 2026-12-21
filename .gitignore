@@ -1,0 +1,23 @@
+# dependencies & build output
+node_modules/
+target/
+dist/
+src-tauri/gen/schemas/
+*.tsbuildinfo
+
+# logs & local state
+*.log
+.vite/
+.DS_Store
+Thumbs.db
+
+# editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# secrets (never commit)
+.env
+.env.*
+*.pem
+*.pfx

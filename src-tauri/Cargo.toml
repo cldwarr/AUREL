@@ -1,0 +1,27 @@
+[package]
+name = "aurel"
+description = "AUREL — file manager for Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "aurel_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aurel-fs.workspace = true
+aurel-transfer.workspace = true
+aurel-win.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tauri = { version = "2", features = ["protocol-asset"] }
+tokio = { version = "1", features = ["sync"] }
+notify = "8"
+percent-encoding = "2"

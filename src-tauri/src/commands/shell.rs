@@ -1,0 +1,140 @@
+use crate::commands::fs::blocking;
+use crate::state::AppState;
+use aurel_fs::{ErrorKind, FsError, FsResult};
+use aurel_win::menu::{ExtraItem, MenuOutcome};
+use aurel_win::{clipboard, places, recycle, shell, theme, HWND};
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager, Window};
+
+fn hwnd_of(window: &Window) -> Option<HWND> {
+    window.hwnd().ok().map(|h| aurel_win::hwnd_from_raw(h.0 as isize))
+}
+
+/// Runs `f` on the shell STA pool without blocking the async runtime.
+async fn on_shell<T: Send + 'static>(app: &AppHandle, f: impl FnOnce() -> FsResult<T> + Send + 'static) -> FsResult<T> {
+    let app = app.clone();
+    blocking(move || app.state::<AppState>().shell.run(f)).await
+}
+
+fn paths(v: Vec<String>) -> Vec<PathBuf> {
+    v.into_iter().map(PathBuf::from).collect()
+}
+
+#[tauri::command]
+pub async fn known_folders() -> Vec<places::KnownFolder> {
+    places::known_folders()
+}
+
+#[tauri::command]
+pub async fn drives() -> FsResult<Vec<places::Drive>> {
+    blocking(|| Ok(places::drives())).await
+}
+
+#[tauri::command]
+pub fn appearance() -> theme::SystemAppearance {
+    theme::appearance()
+}
+
+#[tauri::command]
+pub async fn recycle(app: AppHandle, window: Window, items: Vec<String>) -> FsResult<()> {
+    let owner = hwnd_of(&window).map(|h| h.0 as isize);
+    on_shell(&app, move || recycle::recycle(&paths(items), owner.map(aurel_win::hwnd_from_raw))).await
+}
+
+#[tauri::command]
+pub async fn recycle_list(app: AppHandle) -> FsResult<Vec<recycle::RecycledItem>> {
+    on_shell(&app, recycle::list).await
+}
+
+#[tauri::command]
+pub async fn recycle_restore(app: AppHandle, ids: Vec<String>) -> FsResult<()> {
+    on_shell(&app, move || recycle::restore(&ids, None)).await
+}
+
+#[tauri::command]
+pub async fn recycle_purge(app: AppHandle, ids: Vec<String>) -> FsResult<()> {
+    on_shell(&app, move || recycle::purge(&ids, None)).await
+}
+
+#[tauri::command]
+pub async fn recycle_empty(app: AppHandle) -> FsResult<()> {
+    on_shell(&app, || recycle::empty(None)).await
+}
+
+#[tauri::command]
+pub async fn recycle_info(app: AppHandle) -> FsResult<recycle::BinInfo> {
+    on_shell(&app, || Ok(recycle::info())).await
+}
+
+#[tauri::command]
+pub async fn clipboard_set(app: AppHandle, items: Vec<String>, cut: bool) -> FsResult<()> {
+    on_shell(&app, move || clipboard::set_files(&paths(items), cut, None)).await
+}
+
+#[tauri::command]
+pub async fn clipboard_get(app: AppHandle) -> FsResult<Option<clipboard::ClipboardFiles>> {
+    on_shell(&app, || clipboard::get_files(None)).await
+}
+
+#[tauri::command]
+pub async fn clipboard_text(app: AppHandle, text: String) -> FsResult<()> {
+    on_shell(&app, move || clipboard::set_text(&text, None)).await
+}
+
+#[tauri::command]
+pub async fn open_path(app: AppHandle, path: String) -> FsResult<()> {
+    on_shell(&app, move || shell::open(&PathBuf::from(path), None)).await
+}
+
+#[tauri::command]
+pub async fn open_with(app: AppHandle, window: Window, path: String) -> FsResult<()> {
+    let owner = hwnd_of(&window).map(|h| h.0 as isize);
+    on_shell(&app, move || shell::open_with(&PathBuf::from(path), owner.map(aurel_win::hwnd_from_raw))).await
+}
+
+#[tauri::command]
+pub async fn run_as_admin(app: AppHandle, path: String) -> FsResult<()> {
+    on_shell(&app, move || shell::run_as_admin(&PathBuf::from(path), None)).await
+}
+
+#[tauri::command]
+pub async fn open_in_explorer(path: String) -> FsResult<()> {
+    shell::open_in_explorer(&PathBuf::from(path))
+}
+
+/// Native Properties sheet. Runs on the UI thread: the sheet lives on its own thread
+/// inside our process and must outlive the calling worker.
+#[tauri::command]
+pub async fn properties(app: AppHandle, window: Window, path: String) -> FsResult<()> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let w = window.clone();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(shell::properties(&PathBuf::from(path), hwnd_of(&w)));
+    })
+    .map_err(|e| FsError::new(ErrorKind::Shell, e.to_string()))?;
+    rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
+}
+
+/// Shows the native Explorer context menu (all shell extensions) on the UI thread.
+#[tauri::command]
+pub async fn shell_menu(
+    app: AppHandle,
+    window: Window,
+    folder: String,
+    items: Vec<String>,
+    extended: bool,
+    point: Option<(i32, i32)>,
+    extras: Vec<ExtraItem>,
+) -> FsResult<MenuOutcome> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let w = window.clone();
+    app.run_on_main_thread(move || {
+        let res = match hwnd_of(&w) {
+            Some(h) => aurel_win::menu::show(h, &PathBuf::from(folder), &paths(items), extended, point, &extras),
+            None => Err(FsError::new(ErrorKind::Shell, "No window handle")),
+        };
+        let _ = tx.send(res);
+    })
+    .map_err(|e| FsError::new(ErrorKind::Shell, e.to_string()))?;
+    rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
+}

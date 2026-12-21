@@ -1,0 +1,356 @@
+/**
+ * Every user-facing operation lives here so that keyboard shortcuts, menus, toolbar and
+ * drag & drop all share one implementation.
+ */
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { create } from "zustand";
+import { api } from "./ipc/api";
+import type { FsError, OpKind } from "./ipc/types";
+import { plural } from "./lib/format";
+import { basename, isVirtual, isWithin, join, parent, samePath, VIRTUAL, volumeOf } from "./lib/path";
+import { refreshPath, useListing, type FileItem } from "./state/listing";
+import { useSelection } from "./state/selection";
+import { settings, useSettings, type ViewMode } from "./state/settings";
+import { resolveLink, sys } from "./state/system";
+import { startTransfer } from "./state/transfers";
+import { confirmDialog, reportError, ui } from "./state/ui";
+import { visibleOf } from "./state/view";
+import { activeTabOf, currentPath, ws, type PaneId, type SortKey } from "./state/workspace";
+
+/** Locally known clipboard state (to dim cut items). */
+export const useClip = create<{ paths: Set<string>; cut: boolean }>(() => ({ paths: new Set(), cut: false }));
+
+export function ctx(pane: PaneId = ws().activePane) {
+  const tab = activeTabOf(pane);
+  const path = currentPath(tab);
+  const sel = useSelection.getState().get(tab.id);
+  const items = visibleOf(tab.id);
+  const selected = items.filter((i) => sel.selected.has(i.path));
+  return { pane, tab, path, sel, items, selected };
+}
+
+/* ---------------- navigation ---------------- */
+
+export function navigate(path: string, pane: PaneId = ws().activePane) {
+  ws().navigate(pane, path);
+}
+
+export function goUp(pane: PaneId = ws().activePane) {
+  const { path, tab } = ctx(pane);
+  const up = parent(path);
+  if (!up) return;
+  ws().navigate(pane, up);
+  // select the folder we came from (Finder/Explorer behaviour)
+  window.setTimeout(() => useSelection.getState().setMany(tab.id, [path]), 0);
+}
+
+export function openItem(item: FileItem, opts?: { newTab?: boolean; pane?: PaneId }) {
+  const pane = opts?.pane ?? ws().activePane;
+  if (item.isDir) {
+    if (opts?.newTab) ws().newTab(pane, item.path, { background: true });
+    else ws().navigate(pane, item.path);
+    return;
+  }
+  if (item.ext === "lnk" || item.ext === "url") {
+    api.openPath(item.path).catch((e) => reportError(e, "Couldn't open"));
+    return;
+  }
+  api.openPath(item.path).catch((e) => reportError(e, `Couldn't open “${item.name}”`));
+}
+
+export function openSelection(newTab = false) {
+  const { selected } = ctx();
+  if (selected.length === 1) return openItem(selected[0], { newTab });
+  const folders = selected.filter((i) => i.isDir);
+  for (const f of folders) ws().newTab(ws().activePane, f.path, { background: true });
+  for (const f of selected.filter((i) => !i.isDir).slice(0, 16)) openItem(f);
+}
+
+export function refresh(pane: PaneId = ws().activePane) {
+  const { tab, path } = ctx(pane);
+  if (path === VIRTUAL.thisPC) void sys().refreshDrives();
+  void useListing.getState().load(tab.id, path, { soft: true });
+}
+
+/* ---------------- selection ---------------- */
+
+export function selectAll() {
+  const { tab, items } = ctx();
+  useSelection.getState().setMany(tab.id, items.map((i) => i.path), items[0]?.path ?? null);
+}
+
+export function invertSelection() {
+  const { tab, items, sel } = ctx();
+  useSelection.getState().setMany(tab.id, items.filter((i) => !sel.selected.has(i.path)).map((i) => i.path));
+}
+
+/* ---------------- clipboard ---------------- */
+
+export async function copySelection(cut: boolean) {
+  const { selected } = ctx();
+  if (!selected.length) return;
+  const paths = selected.map((i) => i.path);
+  try {
+    await api.clipboardSet(paths, cut);
+    useClip.setState({ paths: new Set(cut ? paths : []), cut });
+    if (!cut) ui().toast(`Copied ${plural(paths.length, "item")}`);
+  } catch (e) {
+    reportError(e, "Clipboard");
+  }
+}
+
+export async function copyPaths(paths?: string[]) {
+  const list = paths ?? ctx().selected.map((i) => i.path);
+  const text = list.length ? list.join("\r\n") : ctx().path;
+  try {
+    await api.clipboardText(text);
+    ui().toast(list.length > 1 ? `Copied ${list.length} paths` : "Path copied");
+  } catch (e) {
+    reportError(e);
+  }
+}
+
+export async function paste(dest?: string) {
+  const { path, pane } = ctx();
+  const target = dest ?? path;
+  if (isVirtual(target)) return;
+  try {
+    const clip = await api.clipboardGet();
+    if (!clip || clip.paths.length === 0) {
+      ui().toast("Nothing to paste");
+      return;
+    }
+    const op: OpKind = clip.cut ? "move" : "copy";
+    await transfer(op, clip.paths, target, pane);
+    if (clip.cut) {
+      useClip.setState({ paths: new Set(), cut: false });
+      await api.clipboardSet([], false).catch(() => undefined); // a cut can only be pasted once
+    }
+  } catch (e) {
+    reportError(e, "Paste");
+  }
+}
+
+/** Starts a copy/move and selects the results in the destination when it's visible. */
+export async function transfer(op: OpKind, sources: string[], dest: string, selectInPane?: PaneId) {
+  const valid = sources.filter((s) => !(op === "move" && parent(s) && samePath(parent(s)!, dest)));
+  if (!valid.length) return;
+  if (valid.some((s) => isWithin(dest, s))) {
+    ui().toast("A folder can't be copied into itself.", "error");
+    return;
+  }
+  if (op === "move" && (await api.needsConfirmation(valid))) {
+    const ok = await confirmDialog({
+      title: "Move system items?",
+      message: "Some items are in a protected Windows folder. Moving them may break installed apps.",
+      confirmLabel: "Move",
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  await startTransfer(op, valid, dest, (report) => {
+    refreshPath(dest);
+    if (op === "move") for (const s of valid) refreshPath(parent(s) ?? "");
+    if (selectInPane && report.created.length) {
+      const { tab, path } = ctx(selectInPane);
+      if (samePath(path, dest)) window.setTimeout(() => useSelection.getState().setMany(tab.id, report.created), 250);
+    }
+  });
+}
+
+/** Explorer's default drop effect: move within a volume, copy across volumes; Ctrl copies, Shift moves. */
+export function dropOp(sources: string[], dest: string, e: { ctrlKey: boolean; shiftKey: boolean }): OpKind {
+  if (e.ctrlKey) return "copy";
+  if (e.shiftKey) return "move";
+  return sources.every((s) => volumeOf(s) === volumeOf(dest)) ? "move" : "copy";
+}
+
+/* ---------------- delete ---------------- */
+
+export async function deleteSelection(permanent: boolean, items?: FileItem[]) {
+  const list = items ?? ctx().selected;
+  if (!list.length) return;
+  const paths = list.map((i) => i.path);
+  const what = list.length === 1 ? `“${list[0].name}”` : plural(list.length, "item");
+  try {
+    const protectedItems = await api.needsConfirmation(paths);
+    if (permanent) {
+      if (settings().confirmPermanentDelete || protectedItems) {
+        const ok = await confirmDialog({
+          title: `Permanently delete ${what}?`,
+          message: protectedItems
+            ? "These items are in a protected Windows folder. Deleting them may damage Windows or installed apps. This can't be undone."
+            : "This item will be deleted immediately. You can't undo this action.",
+          confirmLabel: "Delete",
+          danger: true,
+        });
+        if (!ok) return;
+      }
+      await api.deletePermanent(paths);
+      ui().toast(`Deleted ${what}`);
+    } else {
+      if (protectedItems) {
+        const ok = await confirmDialog({
+          title: `Move ${what} to the Recycle Bin?`,
+          message: "These items are in a protected Windows folder. Removing them may break installed apps.",
+          confirmLabel: "Move to Recycle Bin",
+          danger: true,
+        });
+        if (!ok) return;
+      }
+      await api.recycle(paths);
+      void sys().refreshBin();
+      ui().toast(`Moved ${what} to the Recycle Bin`, "info", { label: "Undo", run: () => void undoRecycle(paths) });
+    }
+    const dirs = new Set(paths.map((p) => parent(p) ?? ""));
+    dirs.forEach((d) => refreshPath(d));
+  } catch (e) {
+    reportError(e, "Delete");
+  }
+}
+
+async function undoRecycle(paths: string[]) {
+  try {
+    const bin = await api.recycleList();
+    const wanted = new Set(paths.map((p) => p.toLowerCase()));
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    for (const it of bin) {
+      const orig = join(it.originalFolder, it.name).toLowerCase();
+      if (wanted.has(orig) && !seen.has(orig)) {
+        seen.add(orig); // newest first: restore the most recent deletion only
+        ids.push(it.id);
+      }
+    }
+    if (!ids.length) return ui().toast("Nothing to undo");
+    await api.recycleRestore(ids);
+    void sys().refreshBin();
+    new Set(paths.map((p) => parent(p) ?? "")).forEach((d) => refreshPath(d));
+  } catch (e) {
+    reportError(e, "Undo");
+  }
+}
+
+/* ---------------- create / rename ---------------- */
+
+async function reloadAndSelect(tabId: string, dir: string, created: string, rename: boolean) {
+  await useListing.getState().load(tabId, dir, { soft: true });
+  useSelection.getState().setMany(tabId, [created]);
+  if (rename) ui().set({ renaming: { tab: tabId, path: created } });
+}
+
+export async function newFolder() {
+  const { path, tab } = ctx();
+  if (isVirtual(path)) return;
+  try {
+    const created = await api.createFolder(path);
+    await reloadAndSelect(tab.id, path, created, true);
+  } catch (e) {
+    reportError(e, "New folder");
+  }
+}
+
+export async function newTextFile() {
+  const { path, tab } = ctx();
+  if (isVirtual(path)) return;
+  try {
+    const created = await api.createFile(path, "New Text Document.txt");
+    await reloadAndSelect(tab.id, path, created, true);
+  } catch (e) {
+    reportError(e, "New file");
+  }
+}
+
+export function startRename() {
+  const { tab, sel, selected } = ctx();
+  const target = sel.focus && sel.selected.has(sel.focus) ? sel.focus : selected[0]?.path;
+  if (target) ui().set({ renaming: { tab: tab.id, path: target } });
+}
+
+export async function commitRename(tabId: string, item: FileItem, newName: string) {
+  ui().set({ renaming: null });
+  const name = newName.trim();
+  if (!name || name === item.name) return;
+  const dir = parent(item.path)!;
+  try {
+    const renamed = await api.rename(item.path, name);
+    await useListing.getState().load(tabId, dir, { soft: true });
+    useSelection.getState().setMany(tabId, [renamed]);
+  } catch (e) {
+    reportError(e, "Rename");
+  }
+}
+
+/* ---------------- shell ---------------- */
+
+export function properties(path?: string) {
+  const p = path ?? ctx().selected[0]?.path ?? ctx().path;
+  if (isVirtual(p)) return;
+  api.properties(p).catch((e) => reportError(e, "Properties"));
+}
+
+export function openWith(path?: string) {
+  const p = path ?? ctx().selected.find((i) => !i.isDir)?.path;
+  if (p) api.openWith(p).catch((e) => reportError(e, "Open with"));
+}
+
+export function openInNewWindow(path?: string) {
+  api.newWindow(path ?? ctx().path).catch((e) => reportError(e, "New window"));
+}
+
+/* ---------------- view ---------------- */
+
+export function setView(view: ViewMode, pane: PaneId = ws().activePane) {
+  const { tab } = ctx(pane);
+  ws().updateTab(pane, tab.id, { view });
+}
+
+export function setSort(key: SortKey, pane: PaneId = ws().activePane) {
+  const { tab } = ctx(pane);
+  const dir = tab.sort.key === key ? ((tab.sort.dir * -1) as 1 | -1) : key === "name" || key === "kind" ? 1 : -1;
+  ws().updateTab(pane, tab.id, { sort: { key, dir } });
+}
+
+export function toggleHidden() {
+  const s = useSettings.getState();
+  s.set({ showHidden: !s.showHidden });
+  ui().toast(s.showHidden ? "Hidden items are hidden" : "Showing hidden items");
+}
+
+export function toggleQuickLook() {
+  const { selected } = ctx();
+  if (!ui().quickLook && !selected.length) return;
+  ui().set({ quickLook: !ui().quickLook });
+}
+
+/* ---------------- sidebar ---------------- */
+
+export function pinToSidebar(path: string) {
+  const s = useSettings.getState();
+  if (s.favorites.some((f) => resolveLink(f.path)?.toLowerCase() === path.toLowerCase())) {
+    ui().toast("Already in Favorites");
+    return;
+  }
+  s.set({ favorites: [...s.favorites, { id: `pin:${Date.now()}`, path, label: basename(path) }] });
+  ui().toast(`Added “${basename(path)}” to Favorites`, "success");
+}
+
+export function unpin(id: string) {
+  const s = useSettings.getState();
+  s.set({
+    favorites: s.favorites.filter((f) => f.id !== id),
+    sections: s.sections.map((sec) => ({ ...sec, items: sec.items.filter((i) => i.id !== id) })),
+  });
+}
+
+/* ---------------- window ---------------- */
+
+export const win = {
+  minimize: () => getCurrentWindow().minimize(),
+  toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+  close: () => getCurrentWindow().close(),
+};
+
+export function isFsError(e: unknown): e is FsError {
+  return typeof e === "object" && e !== null && "kind" in e && "message" in e;
+}
