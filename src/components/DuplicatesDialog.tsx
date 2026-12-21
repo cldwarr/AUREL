@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useState } from "react";
 import { plural, t } from "../i18n";
 import { Glass } from "./liquid/Glass";
+import { Select } from "./Select";
 import { GlassBtn } from "./liquid/controls";
 import { api, nextJobId } from "../ipc/api";
 import type { DupGroup, DupProgress } from "../ipc/types";
@@ -71,7 +72,7 @@ function Dialog({ roots }: { roots: string[] }) {
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !useUi.getState().menu) {
         e.stopPropagation();
         if (job !== null) void api.cancelJob(job);
         close();
@@ -152,13 +153,7 @@ function Dialog({ roots }: { roots: string[] }) {
         <div className="dup-bar">
           <label>
             {t("Minimum size")}{" "}
-            <select className="field" value={minSize} onChange={(e) => setMinSize(Number(e.target.value))} disabled={job !== null}>
-              {MIN_SIZES.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {v === 1 ? t(l) : l}
-                </option>
-              ))}
-            </select>
+            <Select className="field" label={t("Minimum size")} value={minSize} onChange={setMinSize} disabled={job !== null} options={MIN_SIZES.map(([v, l]) => [v, v === 1 ? t(l) : l])} />
           </label>
           {job !== null ? (
             <button className="btn" onClick={() => void api.cancelJob(job)}>
@@ -172,11 +167,17 @@ function Dialog({ roots }: { roots: string[] }) {
           <span className="grow" />
           <label>
             {t("Keep")}{" "}
-            <select className="field" value={keep} onChange={(e) => setKeep(e.target.value as Keep)}>
-              <option value="oldest">{t("the oldest copy")}</option>
-              <option value="newest">{t("the newest copy")}</option>
-              <option value="shortest">{t("the shortest path")}</option>
-            </select>
+            <Select<Keep>
+              className="field"
+              label={t("Keep")}
+              value={keep}
+              onChange={setKeep}
+              options={[
+                ["oldest", t("the oldest copy")],
+                ["newest", t("the newest copy")],
+                ["shortest", t("the shortest path")],
+              ]}
+            />
           </label>
           <button className="btn" disabled={!groups?.length} onClick={markAllButOne}>
             {t("Select All but One")}

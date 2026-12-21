@@ -209,7 +209,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "aurel"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "aurel-archive",
  "aurel-fs",
@@ -234,7 +234,7 @@ dependencies = [
 
 [[package]]
 name = "aurel-archive"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "aurel-fs",
  "bzip2",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "aurel-fs"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "aurel-index"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "aurel-fs",
  "notify",
@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "aurel-transfer"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "aurel-fs",
  "parking_lot",
@@ -290,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "aurel-win"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "aurel-fs",
  "parking_lot",

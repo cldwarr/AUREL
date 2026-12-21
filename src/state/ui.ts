@@ -11,6 +11,8 @@ export interface MenuItem {
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
+  /** one choice among several (Select): the chosen one has a check mark and the focus */
+  selected?: boolean;
   separator?: boolean;
   submenu?: MenuItem[];
   run?: () => void;
@@ -23,6 +25,8 @@ export interface ContextMenuState {
   x: number;
   y: number;
   items: MenuItem[];
+  /** the drop-down button (Select) the menu belongs to */
+  owner?: string;
 }
 
 export interface Toast {

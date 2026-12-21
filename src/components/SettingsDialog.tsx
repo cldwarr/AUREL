@@ -6,7 +6,8 @@ import { formatSize } from "../lib/format";
 import { folderPalette } from "../lib/folderColors";
 import { ICON_MAX, ICON_MIN } from "../zoom";
 import { useSettings, type LiquidSceneId, type Palette, type ThemeChoice, type ViewMode } from "../state/settings";
-import { useSearch } from "../state/search";
+import { needsStart, useSearch } from "../state/search";
+import { Select } from "./Select";
 import { useSystem } from "../state/system";
 import { promptDialog, reportError, useUi } from "../state/ui";
 
@@ -46,16 +47,37 @@ function EverythingSection() {
   useEffect(() => {
     void useSearch.getState().refreshStatus();
   }, []);
-  const state = !status?.available
-    ? tr("Not running. Start Everything (voidtools.com) to search all drives instantly and see folder sizes.")
-    : !status.dbLoaded
-      ? tr("Everything {version} is building its index…", { version: status.version })
-      : tr("Connected to Everything {version}.", { version: status.version }) +
-        (status.folderSizes ? tr(" Folder sizes are indexed.") : tr(" To see folder sizes, enable Everything → Options → Indexes → “Index folder size”."));
+  const starting = useSearch((x) => x.starting);
+  const state = starting
+    ? tr("Starting Everything…")
+    : !status?.available
+      ? status?.installed
+        ? tr("Everything is installed but not running: searches are slower and folder sizes are missing.")
+        : tr("Not running. Start Everything (voidtools.com) to search all drives instantly and see folder sizes.")
+      : !status.dbLoaded
+        ? tr("Everything {version} is building its index…", { version: status.version })
+        : tr("Connected to Everything {version}.", { version: status.version }) +
+          (status.folderSizes ? tr(" Folder sizes are indexed.") : tr(" To see folder sizes, enable Everything → Options → Indexes → “Index folder size”."));
   return (
     <section>
       <h3>{tr("Search")}</h3>
-      <Toggle checked={s.useEverything} onChange={(v) => s.set({ useEverything: v })} label={tr("Use Everything for search and folder sizes")} hint={state} />
+      <Toggle
+        checked={s.useEverything}
+        onChange={(v) => {
+          s.set({ useEverything: v });
+          if (v && needsStart()) void useSearch.getState().startEverything();
+        }}
+        label={tr("Use Everything for search and folder sizes")}
+        hint={state}
+      />
+      {needsStart(status) && !starting && (
+        <div className="set-row">
+          <span className="grow" />
+          <button className="btn" onClick={() => void useSearch.getState().startEverything()}>
+            {tr("Start Everything")}
+          </button>
+        </div>
+      )}
       <IndexSettings />
     </section>
   );
@@ -420,13 +442,19 @@ export function SettingsDialog() {
             <h3>{tr("Views")}</h3>
             <div className="set-row">
               <div className="grow">{tr("Default view for new tabs")}</div>
-              <select className="field select" value={s.defaultView} onChange={(e) => s.set({ defaultView: e.target.value as ViewMode })}>
-                <option value="icons">{tr("Icons")}</option>
-                <option value="list">{tr("List")}</option>
-                <option value="details">{tr("Details")}</option>
-                <option value="columns">{tr("Columns")}</option>
-                <option value="gallery">{tr("Gallery")}</option>
-              </select>
+              <Select<ViewMode>
+                className="field"
+                label={tr("Default view for new tabs")}
+                value={s.defaultView}
+                onChange={(defaultView) => s.set({ defaultView })}
+                options={[
+                  ["icons", tr("Icons")],
+                  ["list", tr("List")],
+                  ["details", tr("Details")],
+                  ["columns", tr("Columns")],
+                  ["gallery", tr("Gallery")],
+                ]}
+              />
             </div>
             <div className="set-row">
               <div className="grow">{tr("Icon size")}</div>

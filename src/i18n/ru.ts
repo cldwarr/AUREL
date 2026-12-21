@@ -317,6 +317,9 @@ export const ru: Record<string, string> = {
   "Use Everything for search and folder sizes": "Использовать Everything для поиска и размеров папок",
   "Not running. Start Everything (voidtools.com) to search all drives instantly and see folder sizes.":
     "Не запущен. Запустите Everything (voidtools.com), чтобы мгновенно искать по всем дискам и видеть размеры папок.",
+  "Starting Everything…": "Запускаю Everything…",
+  "Start Everything": "Запустить Everything",
+  "Everything is installed but not running: searches are slower and folder sizes are missing.": "Everything установлен, но не запущен: поиск медленнее, а размеров папок нет.",
   "Everything {version} is building its index…": "Everything {version} строит индекс…",
   "Connected to Everything {version}.": "Подключено к Everything {version}.",
   " Folder sizes are indexed.": " Размеры папок индексируются.",

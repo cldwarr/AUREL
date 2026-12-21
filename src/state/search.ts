@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
 import { api, nextJobId } from "../ipc/api";
 import { ATTR, type EverythingItem, type EverythingSort, type EverythingStatus, type FsError, type IndexStatus } from "../ipc/types";
@@ -37,6 +38,8 @@ export interface SearchResult {
 interface SearchStore {
   /** null until the first check */
   status: EverythingStatus | null;
+  /** Everything was started and is loading its database */
+  starting: boolean;
   index: IndexStatus | null;
   /** Recent queries, newest first. */
   history: string[];
@@ -45,6 +48,8 @@ interface SearchStore {
   clearHistory: () => void;
   byTab: Record<string, SearchResult>;
   refreshStatus: () => Promise<EverythingStatus | null>;
+  /** Starts an installed Everything in the tray and waits until it answers. */
+  startEverything: () => Promise<void>;
   refreshIndex: () => Promise<void>;
   run: (tabId: string, req: SearchRequest, opts?: { immediate?: boolean }) => void;
   clear: (tabId: string) => void;
@@ -110,6 +115,12 @@ export function everythingReady(status: EverythingStatus | null = useSearch.getS
   return !!status?.available && status.dbLoaded && settings().useEverything;
 }
 
+/** Everything is wanted and installed, but does not run: searches are slower and cover less. */
+export function needsStart(status: EverythingStatus | null = useSearch.getState().status) {
+  return !!status && status.installed && !status.available && settings().useEverything;
+}
+const STARTED_KEY = "aurel.everythingStarted";
+
 /** True when AUREL's own index has something to search. */
 export function indexReady(index: IndexStatus | null = useSearch.getState().index) {
   return !!index?.enabled && index.entries > 0;
@@ -134,9 +145,11 @@ async function query(tabId: string, req: SearchRequest, status: EverythingStatus
   const text = req.query.trim();
   const scope = req.scope === "folder" ? req.dir : null;
   const sort = evSort(req.sort);
+  // a folder walk for the previous request is of no use any more, whichever engine answers this one
+  const prev = jobs.get(tabId);
+  if (prev) void api.cancelJob(prev).catch(() => undefined);
+  jobs.delete(tabId);
   const newJob = () => {
-    const prev = jobs.get(tabId);
-    if (prev) void api.cancelJob(prev).catch(() => undefined);
     const job = nextJobId();
     jobs.set(tabId, job);
     return job;
@@ -168,6 +181,7 @@ async function query(tabId: string, req: SearchRequest, status: EverythingStatus
 
 export const useSearch = create<SearchStore>((set, get) => ({
   status: null,
+  starting: false,
   index: null,
   byTab: {},
   history: loadHistory(),
@@ -191,12 +205,32 @@ export const useSearch = create<SearchStore>((set, get) => ({
 
   async refreshStatus() {
     try {
+      const before = everythingReady();
       const status = await api.everythingStatus();
       set({ status });
+      // it has just become available: what a slower engine answered (or still looks for) is asked again
+      if (!before && everythingReady()) get().rerunAll();
+      else if (needsStart(status) && getCurrentWindow().label === "main" && !sessionStorage.getItem(STARTED_KEY)) void get().startEverything();
       return status;
     } catch {
       set({ status: null });
       return null;
+    }
+  },
+
+  async startEverything() {
+    if (get().starting) return;
+    // once by itself: closed again on purpose, it stays closed until the button is used
+    sessionStorage.setItem(STARTED_KEY, "1");
+    set({ starting: true });
+    try {
+      await api.everythingStart();
+      // a large database takes a few seconds to load
+      for (let i = 0; i < 120 && !everythingReady(await get().refreshStatus()); i++) await new Promise((r) => setTimeout(r, 250));
+    } catch (e) {
+      console.warn("Everything was not started", e);
+    } finally {
+      set({ starting: false });
     }
   },
 
@@ -233,7 +267,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
       }
     };
     if (opts?.immediate) void go();
-    else timers.set(tabId, window.setTimeout(go, req.contents ? 450 : 120));
+    else timers.set(tabId, window.setTimeout(go, req.contents ? 450 : everythingReady(get().status) ? 30 : 120));
   },
 
   clear(tabId) {

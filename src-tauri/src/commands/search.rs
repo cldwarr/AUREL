@@ -22,6 +22,12 @@ pub async fn everything_status() -> FsResult<ev::Status> {
     blocking(|| Ok(ev::status())).await
 }
 
+/// Starts Everything in the notification area when it is installed but not running.
+#[tauri::command]
+pub async fn everything_start() -> FsResult<()> {
+    blocking(|| ev::start().map_err(|e| FsError::new(ErrorKind::Io, format!("Everything couldn't be started: {e}")))).await
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchArgs {

@@ -817,9 +817,18 @@
   background: var(--field-focus);
   box-shadow: 0 0 0 1px var(--separator-strong), 0 0 0 3.5px var(--accent-soft);
 }
-.field.select {
+.select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.select.field {
   width: auto;
-  padding-right: 6px;
+}
+.select svg {
+  flex: none;
+  opacity: 0.7;
 }
 .small {
   font-size: var(--fs-sm);
@@ -993,10 +1002,8 @@ body.resizing-col * {
   flex-wrap: wrap;
 }
 .chip {
-  position: relative;
-  display: flex;
-  align-items: center;
   height: 22px;
+  padding: 0 8px 0 10px;
   border-radius: 999px;
   background: var(--hover);
   color: var(--text-2);
@@ -1009,27 +1016,6 @@ body.resizing-col * {
   background: var(--accent-softer);
   color: var(--accent);
   font-weight: 600;
-}
-.chip select {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  height: 100%;
-  padding: 0 22px 0 10px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.chip select option {
-  color: var(--text);
-  background: var(--surface);
-  font-weight: 400;
-}
-.chip svg {
-  position: absolute;
-  right: 8px;
-  pointer-events: none;
 }
 .small-btn {
   width: 22px;

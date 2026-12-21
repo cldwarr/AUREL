@@ -3,24 +3,26 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useUi, type MenuItem } from "../state/ui";
 import { Glass } from "./liquid/Glass";
 
-function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: number; y: number; onClose: () => void; depth?: number }) {
+/** `left`: for a submenu, where its right edge goes when there is no room on the right. */
+function MenuList({ items, x, y, left, onClose, depth = 0 }: { items: MenuItem[]; x: number; y: number; left?: number; onClose: () => void; depth?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y, ready: false });
-  const [active, setActive] = useState(-1);
-  const [sub, setSub] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [active, setActive] = useState(() => items.findIndex((i) => i.selected));
+  const [sub, setSub] = useState<{ index: number; x: number; y: number; left: number } | null>(null);
   const subTimer = useRef<number>(undefined);
 
   // keep the menu inside the window (flip like a native menu)
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const r = el.getBoundingClientRect();
+    // the layout size: the opening animation scales what getBoundingClientRect reports
+    const r = { width: el.offsetWidth, height: el.offsetHeight };
     let nx = x;
     let ny = y;
-    if (nx + r.width > window.innerWidth - 6) nx = depth ? x - r.width - (ref.current?.parentElement?.offsetWidth ?? 0) : window.innerWidth - r.width - 6;
+    if (nx + r.width > window.innerWidth - 6) nx = left !== undefined ? left - r.width : window.innerWidth - r.width - 6;
     if (ny + r.height > window.innerHeight - 6) ny = Math.max(6, window.innerHeight - r.height - 6);
     setPos({ x: Math.max(6, nx), y: ny, ready: true });
-  }, [x, y, depth]);
+  }, [x, y, left]);
 
   const enabled = (i: number) => items[i] && !items[i].separator && !items[i].disabled && !items[i].swatches;
 
@@ -28,13 +30,18 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
     const el = ref.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
     if (!el || !items[i].submenu) return;
     const r = el.getBoundingClientRect();
-    setSub({ index: i, x: r.right - 2, y: r.top - 5 });
+    setSub({ index: i, x: r.right - 2, y: r.top - 5, left: r.left + 2 });
   };
 
   useEffect(() => {
     if (depth > 0) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
+      if (e.key === "Escape") {
+        // only the menu closes, not the dialog under it
+        e.stopImmediatePropagation();
+        return onClose();
+      }
+      if (e.key === "Tab") return onClose();
       if (sub) return; // submenu has its own handling via mouse; keep simple
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -46,7 +53,7 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
         }
         setActive(i);
       } else if (e.key === "ArrowRight" && active >= 0 && items[active].submenu) openSub(active);
-      else if (e.key === "Enter" && enabled(active)) {
+      else if ((e.key === "Enter" || e.key === " ") && enabled(active)) {
         e.preventDefault();
         const it = items[active];
         if (it.submenu) openSub(active);
@@ -99,7 +106,8 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
               key={it.id}
               data-index={i}
               className={`menu-item${it.disabled ? " disabled" : ""}${it.danger ? " danger" : ""}${active === i || sub?.index === i ? " active" : ""}`}
-              role="menuitem"
+              role={it.selected === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={it.selected}
               aria-disabled={it.disabled}
               onMouseEnter={() => {
                 setActive(i);
@@ -114,7 +122,7 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
                 it.run?.();
               }}
             >
-              <span className="menu-check">{it.checked && <Check size={13} strokeWidth={2.4} />}</span>
+              <span className="menu-check">{(it.checked || it.selected) && <Check size={13} strokeWidth={2.4} />}</span>
               <span className="menu-label">{it.label}</span>
               {it.shortcut && <span className="menu-shortcut">{it.shortcut}</span>}
               {it.submenu && <ChevronRight size={13} className="menu-arrow" />}
@@ -122,7 +130,7 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
           ),
         )}
       </div>
-      {sub && items[sub.index]?.submenu && <MenuList items={items[sub.index].submenu!} x={sub.x} y={sub.y} onClose={onClose} depth={depth + 1} />}
+      {sub && items[sub.index]?.submenu && <MenuList key={sub.index} items={items[sub.index].submenu!} x={sub.x} y={sub.y} left={sub.left} onClose={onClose} depth={depth + 1} />}
     </>
   );
 }

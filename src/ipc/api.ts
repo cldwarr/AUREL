@@ -178,6 +178,7 @@ export const api = {
 
   // Everything (voidtools) — search and folder sizes; reject with kind "Unsupported" when it is not running
   everythingStatus: () => invoke<EverythingStatus>("everything_status"),
+  everythingStart: () => invoke<void>("everything_start"),
   everythingSearch: (args: { query: string; scope: string | null; sort: EverythingSort; maxResults: number; matchCase?: boolean; regex?: boolean; attributes?: boolean }) =>
     invoke<EverythingResults>("everything_search", { args }),
   everythingFolderSizes: (dir: string) => invoke<Record<string, number>>("everything_folder_sizes", { dir }),

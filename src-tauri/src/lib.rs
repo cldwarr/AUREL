@@ -111,6 +111,7 @@ pub fn run() {
             commands::fs::watch_dir,
             commands::fs::unwatch_dir,
             commands::search::everything_status,
+            commands::search::everything_start,
             commands::search::everything_search,
             commands::search::everything_folder_sizes,
             commands::search::everything_folder_size,

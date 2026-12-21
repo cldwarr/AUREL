@@ -8,6 +8,7 @@
 //! AUREL falls back to its own code paths.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
@@ -15,9 +16,11 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const EVERYTHING_CLASS: PCWSTR = w!("EVERYTHING_TASKBAR_NOTIFICATION");
@@ -79,7 +82,10 @@ impl std::fmt::Display for EvError {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    /// Running and reachable.
     pub available: bool,
+    /// Installed on this PC, running or not: [`start`] can start it.
+    pub installed: bool,
     pub version: String,
     pub db_loaded: bool,
     /// Folder sizes are indexed (Everything → Options → Indexes → "Index folder size").
@@ -187,12 +193,13 @@ fn ipc(hwnd: HWND, command: usize, argument: usize) -> Option<usize> {
 
 pub fn status() -> Status {
     let Some(h) = everything_window() else {
-        return Status { available: false, version: String::new(), db_loaded: false, folder_sizes: false, file_sizes: false, dates_modified: false, attributes: false };
+        return Status { available: false, installed: executable().is_some(), version: String::new(), db_loaded: false, folder_sizes: false, file_sizes: false, dates_modified: false, attributes: false };
     };
     let v = |c| ipc(h, c, 0).unwrap_or(0);
     let indexed = |what| ipc(h, IPC_IS_FILE_INFO_INDEXED, what).unwrap_or(0) != 0;
     Status {
         available: true,
+        installed: true,
         version: format!("{}.{}.{}.{}", v(IPC_GET_MAJOR_VERSION), v(IPC_GET_MINOR_VERSION), v(IPC_GET_REVISION), v(IPC_GET_BUILD_NUMBER)),
         db_loaded: v(IPC_IS_DB_LOADED) != 0,
         folder_sizes: indexed(FILE_INFO_FOLDER_SIZE),
@@ -204,6 +211,41 @@ pub fn status() -> Status {
 
 pub fn is_available() -> bool {
     everything_window().is_some()
+}
+
+/// `Everything.exe` of a normal (all users) installation. Only places that need administrator rights
+/// to write to are looked at: the installer's key in HKLM and the Program Files folder.
+pub fn executable() -> Option<PathBuf> {
+    let registered = unsafe {
+        let mut buf = [0u16; 1024];
+        let mut len = std::mem::size_of_val(&buf) as u32;
+        let r = RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Everything"),
+            w!("InstallLocation"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut len),
+        );
+        (r == ERROR_SUCCESS).then(|| PathBuf::from(String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]).trim_matches('"')))
+    };
+    let default = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Everything"));
+    registered.into_iter().chain(default).filter(|d| d.is_absolute()).map(|d| d.join("Everything.exe")).find(|p| p.is_file())
+}
+
+/// Starts an installed Everything in the notification area, the way its own autostart entry does.
+/// Does nothing when it already runs. It is not a part of AUREL's process group, so it stays when AUREL ends.
+pub fn start() -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    if is_available() {
+        return Ok(());
+    }
+    let exe = executable().ok_or(std::io::ErrorKind::NotFound)?;
+    let run = |flags| std::process::Command::new(&exe).arg("-startup").current_dir(exe.parent().unwrap_or(&exe)).creation_flags(flags).spawn();
+    // a job that does not let its processes leave refuses the flag
+    run(CREATE_BREAKAWAY_FROM_JOB).or_else(|_| run(0)).map(drop)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -475,7 +517,7 @@ mod tests {
             return;
         }
         let s = status();
-        assert!(s.available && !s.version.is_empty(), "{s:?}");
+        assert!(s.available && s.installed && !s.version.is_empty(), "{s:?}");
         eprintln!("{s:?}");
         let windir = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
         let mut q = Query::new(scoped_search(Some(&windir), "notepad.exe"));

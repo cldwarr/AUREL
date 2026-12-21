@@ -532,7 +532,16 @@
     display: none;
   }
 }
-[data-liquid="true"] .ql-scrim {
+/* The veil behind a dialog is a pseudo-element: glass does not see those. As a background it would get into
+   the glass only when its picture is taken again, and the pane would suddenly change its brightness. */
+[data-liquid="true"] :is(.scrim, .ql-scrim) {
+  background: none;
+}
+[data-liquid="true"] :is(.scrim, .ql-scrim)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: var(--scrim);
 }
 [data-liquid="true"] .panes > .pane-slot:last-child .tabstrip {

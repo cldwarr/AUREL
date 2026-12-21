@@ -1,14 +1,15 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { noteOpened } from "../lib/recent";
 import { dateOptions, hasFilters, kindOptions, NO_FILTERS, sizeOptions, type SearchFilters } from "../lib/searchFilters";
-import { ChevronDown, FolderOpen, Lock, RefreshCw, X } from "lucide-react";
+import { FolderOpen, Lock, RefreshCw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { refresh } from "../actions";
 import { api } from "../ipc/api";
 import { formatSize, plural } from "../lib/format";
 import { basename, displayName, inArchive, isItemList, isShellPath, isVirtual, samePath, VIRTUAL, volumeOf } from "../lib/path";
 import { useListing, type FileItem } from "../state/listing";
-import { everythingReady, useSearch, type SearchEngine, type SearchResult, type SearchScope } from "../state/search";
+import { Select } from "./Select";
+import { everythingReady, needsStart, useSearch, type SearchEngine, type SearchResult, type SearchScope } from "../state/search";
 import { useSelection, useTabSelection } from "../state/selection";
 import { useSettings } from "../state/settings";
 import { labelForPath, useSystem } from "../state/system";
@@ -83,16 +84,7 @@ function FilterChips({ pane, tab }: { pane: PaneId; tab: Tab }) {
   const f = tab.filters ?? NO_FILTERS;
   const set = (patch: Partial<SearchFilters>) => useWorkspace.getState().updateTab(pane, tab.id, { filters: { ...f, ...patch } });
   const chip = <K extends keyof SearchFilters>(key: K, label: string, options: [SearchFilters[K], string][]) => (
-    <label className={`chip${f[key] !== "any" ? " on" : ""}`} title={label}>
-      <select aria-label={label} value={f[key]} onChange={(e) => set({ [key]: e.target.value } as Partial<SearchFilters>)}>
-        {options.map(([id, text]) => (
-          <option key={id} value={id}>
-            {text}
-          </option>
-        ))}
-      </select>
-      <ChevronDown size={11} />
-    </label>
+    <Select className={`chip${f[key] !== "any" ? " on" : ""}`} label={label} value={f[key]} options={options} onChange={(v) => set({ [key]: v } as Partial<SearchFilters>)} />
   );
   return (
     <div className="chips">
@@ -125,6 +117,7 @@ function SearchBar({ pane, tab, path, filterOnly, scope, result, status }: { pan
   const close = () => useWorkspace.getState().updateTab(pane, tab.id, { query: "", filters: undefined, searchOpen: false, searchContents: false });
   const evReady = everythingReady(status);
   const index = useSearch((s) => s.index);
+  const starting = useSearch((s) => s.starting);
   const closeBtn = (
     <button className="icon-btn small-btn" onClick={close} title={t("Close search (Esc)")} aria-label={t("Close search (Esc)")}>
       <X size={13} />
@@ -186,6 +179,16 @@ function SearchBar({ pane, tab, path, filterOnly, scope, result, status }: { pan
       <FilterChips pane={pane} tab={tab} />
       <span className="grow" />
       <span className="muted small tnum truncate" title={info}>{info}</span>
+      {!contents &&
+        (starting ? (
+          <span className="muted small">{t("Starting Everything…")}</span>
+        ) : (
+          needsStart(status) && (
+            <button className="link small" title={t("Everything is installed but not running: searches are slower and folder sizes are missing.")} onClick={() => void useSearch.getState().startEverything()}>
+              {t("Start Everything")}
+            </button>
+          )
+        ))}
       {engine && engine !== "none" && (
         <span className="ev-badge" title={badgeTitle}>
           {ENGINE_LABEL()[engine]}

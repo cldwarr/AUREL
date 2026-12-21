@@ -147,7 +147,10 @@ export interface TransferReport {
 /* ---------- Everything (voidtools) ---------- */
 
 export interface EverythingStatus {
+  /** running and reachable */
   available: boolean;
+  /** installed, running or not */
+  installed: boolean;
   version: string;
   dbLoaded: boolean;
   /** "Index folder size" is enabled in Everything's options */

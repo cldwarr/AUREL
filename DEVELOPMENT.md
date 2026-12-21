@@ -135,6 +135,15 @@ Installers are signed; the app accepts only updates signed with the key whose pu
     search bar, toast, dual pane; Transparent, Mica and Solid keep their look. Checked in a build with embedded assets (CSP).
   - A held lens or slider shows one solid colour, which the kit reads from CSS: `--lg-mid` (toolbar) and `--lg-pane` (dialogs).
     Every new background needs its `--lg-mid`. The lens is made again on a theme change (`lookChanged`).
+  - The veil behind dialogs and Quick Look is a `::before` (`liquid.css`): glass does not see pseudo-elements. As a background it
+    got into the glass only when its picture was taken again (0.6 s after a selection), and the pane suddenly changed brightness.
+- **Drop-down lists** (`components/Select.tsx`) open AUREL's own menu. Do not use a native `<select>`: its popup is drawn by the
+  system, so it is never glass and does not follow the theme.
+- **Everything** (`aurel-win/src/everything.rs`): when it is installed and wanted but not running, AUREL starts it once per run
+  (`-startup`, in the tray); later the search bar and Settings show "Start Everything". Until it answers a slower engine is used,
+  then open searches run again. Measured: 3–16 ms a query on 1.15 million items, 53 ms sorted by kind.
+  - Never start Everything, or a debug AUREL that starts it, from a sandboxed tool shell and leave it running: that copy could not
+    read D: ("failed to read NTFS boot sector: 50" in its debug log), silently kept old results for the drive, and ended with the shell.
 - **Tab dragging** (`src/tabDrag.ts`, pointer events): reorder, to the other pane, out into a new window, into another AUREL
   window. A native layered window carries the picture (`crates/aurel-win/src/ghost.rs`). The other window confirms before the tab
   leaves this one, so a tab is never lost. Checked with the real mouse on one monitor (tearing off, merging back) and with
