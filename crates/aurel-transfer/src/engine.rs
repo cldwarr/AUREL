@@ -1,4 +1,4 @@
-﻿use crate::control::Control;
+use crate::control::Control;
 use aurel_fs::entry::attr;
 use aurel_fs::enumerate::read_dir_all;
 use aurel_fs::ops::{copy_name, move_no_replace, unique_name};
