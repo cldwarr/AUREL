@@ -1,7 +1,7 @@
 # AUREL — Development log
 
 Status as of 2026-12-21: **Phases 1–3 done, parts of 4–6.** Latest: Russian UI, batch rename, search filters and
-history, native drag-out, transparent sidebar. The app builds, starts, and does real file
+history, native drag-out, transparent sidebar, Liquid Glass look, quick open. The app builds, starts, and does real file
 management on the real file system. Architecture and Windows-API decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Run / build / test
@@ -122,7 +122,21 @@ Installers are signed; the app accepts only updates signed with the key whose pu
 - **Russian localization** (`src/i18n`): all UI strings, file kinds, backend error messages; Russian plural forms;
   decimal comma in sizes. Settings → Language (Like Windows / English / Русский); the window reloads.
   Missing translations are collected in `window.__i18nMissing` in dev builds (empty after going through the views).
-- **Transparent sidebar:** Settings → Sidebar background: Transparent (Acrylic: windows behind AUREL show through,
+- **Liquid Glass** (Settings → Window material → Liquid Glass): toolbar, tabs, address bar, search field, status pill, menus,
+  dialogs, Quick Look, toasts, switches and sliders are real refracting glass drawn in WebGL2. Backgrounds: Silver, Aurora,
+  Ocean, Dusk, Accent or the desktop wallpaper (its brightness is measured and a veil keeps text readable in either theme).
+  "Glass clarity" frosts the glass. Our side is `src/components/liquid/` and `src/styles/liquid.css`; the optics are in `Glass.tsx`.
+  - The engine in `src/components/liquid-glass/` is an unmodified copy of Liquid Glass UI by Bilal Abdullah Gürşen
+    (MIT, licence beside it; https://github.com/bilalgursen/liquid-glass). Do not edit it: customise through props.
+    It needs `@ui-sdk/*` (Apache-2.0, beta, exact version) and Tailwind utilities, which are limited to that folder.
+  - Loaded as its own chunk (209 kB) only when the look is on. The engine sleeps when nothing moves; `glassBehindChanged()`
+    tells it that the page under the glass changed.
+  - Checked on screen: light and dark, silver / aurora / dusk / wallpaper, menu, dialogs, Settings, Quick Look, batch rename,
+    search bar, toast, dual pane; Transparent, Mica and Solid keep their look. Checked in a build with embedded assets (CSP).
+- **Quick open** (Ctrl+K, or ⌘ in the title bar): one field for open tabs, places, recent items, commands, typed paths and files
+  from Everything or the AUREL index. Enter opens; Ctrl+Enter opens a new tab or shows the file in its folder.
+- **Breadcrumbs:** when the path is too long its first folders move into a "…" menu.
+- **Transparent sidebar:** Settings → Window material: Transparent (Acrylic: windows behind AUREL show through,
   blurred), Mica (tinted with the wallpaper) or Solid. Verified with a screen capture: the wallpaper shows through
   the sidebar. Needs "Transparency effects" on in Windows.
 - **Themes:** Settings → Color scheme: Standard, Graphite, Midnight, Sand, Forest, Rose, Contrast (OLED black), each with
@@ -147,6 +161,25 @@ Installers are signed; the app accepts only updates signed with the key whose pu
   (key ids match).
 - Each pane is wrapped in an error boundary, so a crash shows a message in that pane instead of a blank window.
 
+## Performance
+
+Measured on 2026-12-21 in the dev build (React dev mode), 240 scroll steps, main-thread time before → after:
+
+| | before | after |
+| --- | --- | --- |
+| Details, 21k items (WinSxS) | 1178 ms | 738 ms |
+| Icons, 4.9k items (System32) | 2337 ms, 10.6 ms per frame | 1136 ms, 5.5 ms per frame |
+| Columns, 21k items | every row in the DOM | about 100 rows |
+| Reading a 100k folder again: name order | full sort (119 ms) | 30 ms |
+
+- Rows and cells are memoised on stable handlers and columns: scrolling renders only the rows that come into view.
+- Columns view and Recycle Bin are virtualized. A chosen item scrolls into view even when it is listed later (going up).
+- A changing folder refreshes at most about once a second while changes keep coming (it used to wait until they stopped), and
+  slow folders less often (`folderChanged`). Refreshes that overlap are merged.
+- Rubber band: no work on frames where nothing changed. No backdrop blur on the list header, no filter on every folder icon.
+- Settings, batch rename, duplicates and quick open are separate chunks, fetched when idle.
+- Liquid Glass costs about 10–15 % more main-thread time while scrolling and nothing at rest.
+
 ## Outstanding (in priority order)
 
 1. **Verify by hand:** "Open folders in AUREL" on a real desktop (the dev environment redirects HKCU writes), MTP with a
@@ -157,7 +190,7 @@ Installers are signed; the app accepts only updates signed with the key whose pu
    RAR (read-only, licence permitting), adding files to an existing ZIP.
 4. Devices: drag & drop and the native context menu for MTP items; thumbnails from devices.
 5. Small items: pane sync, compare files in the conflict dialog.
-6. Architecture: plugins, crash reports, settings migration, UI tests, profiling.
+6. Architecture: plugins, crash reports, settings migration, UI tests.
 7. Release: code-signing certificate for the installer (SmartScreen). MSI has no uninstall hook for the Explorer
    integration (use the NSIS installer, or turn it off in Settings before uninstalling).
 8. More languages (a new dictionary file in `src/i18n`; English and Russian exist).

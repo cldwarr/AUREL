@@ -1,9 +1,10 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { TagDots } from "../components/TagDots";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { setSort } from "../actions";
 import { FileIcon } from "../components/FileIcon";
+import { useBottomSpace } from "../components/liquid/Glass";
 import { ATTR } from "../ipc/types";
 import { kindLabel } from "../lib/filetypes";
 import { formatDate, formatSize } from "../lib/format";
@@ -130,8 +131,11 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching 
   const setSettings = useSettings((s) => s.set);
   const showExtensions = useSettings((s) => s.showExtensions);
   const [locationWidth, setLocationWidth] = useState(320);
-  const shown = compact ? allColumns.filter((c) => ["name", "modified", "size", "kind"].includes(c.id) && c.visible) : allColumns.filter((c) => c.visible);
-  const columns: ColumnConfig[] = searching ? [shown[0], { id: "location", width: locationWidth, visible: true }, ...shown.slice(1)] : shown;
+  // the same array while nothing changes: the rows are memoised on it
+  const columns = useMemo<ColumnConfig[]>(() => {
+    const shown = allColumns.filter((c) => c.visible && (!compact || ["name", "modified", "size", "kind"].includes(c.id)));
+    return searching ? [shown[0], { id: "location", width: locationWidth, visible: true }, ...shown.slice(1)] : shown;
+  }, [allColumns, compact, searching, locationWidth]);
   const sel = useTabSelection(tab.id);
   const renaming = useUi((s) => (s.renaming?.tab === tab.id ? s.renaming.path : null));
   const openMenu = useUi((s) => s.openMenu);
@@ -139,14 +143,13 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching 
   const rowH = compact ? 24 : 30;
   const h = useItemHandlers(pane, tab.id, dir);
 
-  const virt = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: () => rowH, overscan: 12, scrollMargin: HEADER_H });
+  const virt = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: () => rowH, overscan: 12, scrollMargin: HEADER_H, scrollPaddingStart: HEADER_H, scrollPaddingEnd: useBottomSpace() });
 
-  // keep the keyboard focus visible
+  // keep the keyboard focus visible, also when its item arrives after it was chosen (going up, a new file)
+  const focusAt = useMemo(() => (sel.focus ? items.findIndex((it) => it.path === sel.focus) : -1), [items, sel.focus]);
   useEffect(() => {
-    if (!sel.focus) return;
-    const i = items.findIndex((it) => it.path === sel.focus);
-    if (i >= 0) virt.scrollToIndex(i, { align: "auto" });
-  }, [sel.focus]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (focusAt >= 0) virt.scrollToIndex(focusAt, { align: "auto" });
+  }, [sel.focus, focusAt >= 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const columnsWidth = columns.reduce((a, c) => a + c.width, 0);
   const totalWidth = columnsWidth + 24;

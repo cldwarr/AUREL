@@ -1,6 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { Disc3, HardDrive, Monitor, RotateCcw, Server, Smartphone, Trash2, Usb } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { navigate, openInNewWindow } from "../actions";
 import { FolderIcon, type FolderGlyph } from "../components/FileIcon";
 import { api } from "../ipc/api";
@@ -11,6 +12,7 @@ import { knownLabel, useSystem } from "../state/system";
 import { confirmDialog, reportError, ui, useUi } from "../state/ui";
 import { useWorkspace, type PaneId } from "../state/workspace";
 import { iconUrl } from "../components/FileIcon";
+import { useBottomSpace } from "../components/liquid/Glass";
 import { extOf, rememberShell, shellPath, VIRTUAL } from "../lib/path";
 import type { ShellItem } from "../ipc/types";
 
@@ -231,6 +233,9 @@ export function RecycleBinView({ pane }: { pane: PaneId }) {
 
   const total = useMemo(() => (items ?? []).reduce((a, i) => a + i.size, 0), [items]);
   const ids = [...selected];
+  const tableRef = useRef<HTMLDivElement>(null);
+  const space = useBottomSpace();
+  const virt = useVirtualizer({ count: items?.length ?? 0, getScrollElement: () => tableRef.current, estimateSize: () => 30, overscan: 10, scrollMargin: 26, paddingEnd: space });
 
   const run = async (fn: () => Promise<void>, done: string) => {
     setBusy(true);
@@ -306,16 +311,20 @@ export function RecycleBinView({ pane }: { pane: PaneId }) {
           <div>{t("The Recycle Bin is empty")}</div>
         </div>
       ) : (
-        <div className="bin-table">
+        <div className="bin-table" ref={tableRef}>
           <div className="bin-row head">
             <span>{t("Name")}</span>
             <span>{t("Original Location")}</span>
             <span>{t("Date Deleted")}</span>
             <span className="r">{t("Size")}</span>
           </div>
-          {(items ?? []).map((it) => (
+          <div className="bin-rows" style={{ height: virt.getTotalSize() }}>
+          {virt.getVirtualItems().map((v) => {
+            const it = items?.[v.index];
+            return it && (
             <div
               key={it.id}
+              style={{ transform: `translateY(${v.start - 26}px)` }}
               className={`bin-row${selected.has(it.id) ? " selected" : ""}`}
               onMouseDown={(e) => toggle(it.id, e)}
               onDoubleClick={() => restore([it.id])}
@@ -345,7 +354,9 @@ export function RecycleBinView({ pane }: { pane: PaneId }) {
               <span className="muted tnum">{formatDate(it.deleted)}</span>
               <span className="muted tnum r">{it.isDir ? "—" : formatSize(it.size)}</span>
             </div>
-          ))}
+            );
+          })}
+          </div>
         </div>
       )}
     </div>

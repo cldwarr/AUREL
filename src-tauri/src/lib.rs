@@ -118,6 +118,7 @@ pub fn run() {
             commands::shell::known_folders,
             commands::shell::drives,
             commands::shell::appearance,
+            commands::shell::desktop_wallpaper,
             commands::shell::recycle,
             commands::shell::recycle_list,
             commands::shell::recycle_restore,

@@ -3,24 +3,23 @@ import { startUpdateChecks } from "./updater";
 import { useFileDrop } from "./nativeDrag";
 import { installWheelZoom } from "./zoom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Columns2, PanelLeft, Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Columns2, Command, PanelLeft, Settings2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "./ipc/api";
 import { reportError } from "./state/ui";
 import { parent } from "./lib/path";
 import { ContextMenu } from "./components/ContextMenu";
+import { Glass } from "./components/liquid/Glass";
+import { LiquidScene } from "./components/liquid/Scene";
 import { IconDefs } from "./components/FileIcon";
-import { BatchRenameDialog } from "./components/BatchRenameDialog";
-import { DuplicatesDialog } from "./components/DuplicatesDialog";
 import { ConfirmDialog, PromptDialog, Toasts, TransferQuestions } from "./components/Dialogs";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Pane } from "./components/Pane";
 import { QuickLook } from "./components/QuickLook";
-import { SettingsDialog } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { TransfersIndicator } from "./components/Transfers";
 import { WindowControls } from "./components/WindowControls";
-import { refreshPath, useListing } from "./state/listing";
+import { folderChanged, useListing } from "./state/listing";
 import { configureIndex, useSearch } from "./state/search";
 import { useSettings } from "./state/settings";
 import { useSystem } from "./state/system";
@@ -29,6 +28,37 @@ import { useUi } from "./state/ui";
 import { useWorkspace, ws } from "./state/workspace";
 
 import { t } from "./i18n";
+// panels most sessions never open: loaded on first use, fetched ahead once the window is idle
+const panels = {
+  settings: () => import("./components/SettingsDialog"),
+  rename: () => import("./components/BatchRenameDialog"),
+  duplicates: () => import("./components/DuplicatesDialog"),
+  palette: () => import("./components/CommandPalette"),
+};
+const SettingsDialog = lazy(() => panels.settings().then((m) => ({ default: m.SettingsDialog })));
+const BatchRenameDialog = lazy(() => panels.rename().then((m) => ({ default: m.BatchRenameDialog })));
+const DuplicatesDialog = lazy(() => panels.duplicates().then((m) => ({ default: m.DuplicatesDialog })));
+const CommandPalette = lazy(() => panels.palette().then((m) => ({ default: m.CommandPalette })));
+
+function Panels() {
+  const settings = useUi((s) => s.settingsOpen);
+  const rename = useUi((s) => !!s.batchRename);
+  const duplicates = useUi((s) => !!s.duplicates);
+  const palette = useUi((s) => s.paletteOpen);
+  useEffect(() => {
+    const id = window.setTimeout(() => requestIdleCallback(() => Object.values(panels).forEach((load) => void load().catch(() => undefined))), 3000);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <Suspense fallback={null}>
+      {rename && <BatchRenameDialog />}
+      {duplicates && <DuplicatesDialog />}
+      {settings && <SettingsDialog />}
+      {palette && <CommandPalette />}
+    </Suspense>
+  );
+}
+
 function hexToRgb(hex: string) {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   return m ? `${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}` : "10, 132, 255";
@@ -72,13 +102,16 @@ function useAppearance() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? "dark" : "light";
-    root.dataset.glass = String(glass && (appearance?.transparency ?? true));
+    const liquid = glass && material === "liquid";
+    root.dataset.liquid = String(liquid);
+    // Liquid Glass paints its own backdrop: the window stays opaque and the Mica rules stay off
+    root.dataset.glass = String(glass && !liquid && (appearance?.transparency ?? true));
     const color = accent === "system" ? (appearance?.accent ?? "#0a84ff") : accent;
     root.style.setProperty("--accent-rgb", hexToRgb(color));
     void getCurrentWindow().setTheme(theme === "system" ? null : theme);
     // native (shell) context menus follow the app theme
     void api.setMenuTheme(dark ? "dark" : "light").catch(() => undefined);
-  }, [dark, glass, accent, appearance, theme]);
+  }, [dark, glass, material, accent, appearance, theme]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.palette = palette;
@@ -87,7 +120,7 @@ function useAppearance() {
   }, [palette, folderColor]);
   useEffect(() => {
     document.documentElement.dataset.material = material;
-    void api.setBackdrop(glass ? material : "none");
+    void api.setBackdrop(glass && material !== "liquid" ? material : "none");
   }, [glass, material]);
   useEffect(() => {
     const w = getCurrentWindow();
@@ -112,7 +145,7 @@ export default function App() {
 
   useEffect(() => {
     void listenTransfers();
-    const un = listen<{ path: string }>("fs-changed", (e) => refreshPath(e.payload.path));
+    const un = listen<{ path: string }>("fs-changed", (e) => folderChanged(e.payload.path));
     const onFocus = () => {
       void useSystem.getState().refreshDrives();
       void useSystem.getState().refreshBin();
@@ -176,6 +209,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <LiquidScene />
       {dropHint && (
         <div className="drop-hint" style={{ left: dropHint.x + 16, top: dropHint.y + 20 }}>
           {dropHint.text}
@@ -190,6 +224,11 @@ export default function App() {
       <main className="main">
         <div className="chrome-actions">
           <TransfersIndicator />
+          <div className="glass-group" role="toolbar" aria-label={t("Window")} data-glass-host="">
+          <Glass look="control" />
+          <button className="chrome-btn" onClick={() => useUi.getState().set({ paletteOpen: true })} title={t("Quick open (Ctrl+K)")}>
+            <Command size={14} />
+          </button>
           <button className="chrome-btn" onClick={() => setSettings({ sidebarVisible: !sidebarVisible })} title={t("Toggle sidebar (Ctrl+Alt+S)")}>
             <PanelLeft size={15} />
           </button>
@@ -199,6 +238,7 @@ export default function App() {
           <button className="chrome-btn" onClick={() => useUi.getState().set({ settingsOpen: true })} title={t("Settings (Ctrl+,)")}>
             <Settings2 size={15} />
           </button>
+          </div>
           <WindowControls />
         </div>
         <div className="panes" ref={panesRef}>
@@ -223,11 +263,9 @@ export default function App() {
       <ContextMenu />
       <QuickLook />
       <ConfirmDialog />
-      <BatchRenameDialog />
-      <DuplicatesDialog />
       <PromptDialog />
       <TransferQuestions />
-      <SettingsDialog />
+      <Panels />
       <Toasts />
     </div>
   );

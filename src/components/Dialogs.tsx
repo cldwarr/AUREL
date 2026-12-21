@@ -9,6 +9,8 @@ import { refreshPath } from "../state/listing";
 import { reportError } from "../state/ui";
 import { useUi } from "../state/ui";
 import { iconUrl, previewUrl } from "./FileIcon";
+import { Glass } from "./liquid/Glass";
+import { GlassBtn } from "./liquid/controls";
 
 import { t as tr, trError } from "../i18n";
 function Modal({ children, onClose, className = "" }: { children: React.ReactNode; onClose?: () => void; className?: string }) {
@@ -24,8 +26,9 @@ function Modal({ children, onClose, className = "" }: { children: React.ReactNod
   }, [onClose]);
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={`dialog ${className}`} role="dialog" aria-modal onMouseDown={(e) => e.stopPropagation()}>
-        {children}
+      <div className={`dialog ${className}`} role="dialog" aria-modal onMouseDown={(e) => e.stopPropagation()} data-glass-host="">
+        <Glass look="dialog" />
+        <div className="dialog-scroll">{children}</div>
       </div>
     </div>
   );
@@ -49,12 +52,12 @@ export function ConfirmDialog() {
       <h2>{c.title}</h2>
       <p className="muted">{c.message}</p>
       <div className="dialog-actions">
-        <button className="btn" onClick={() => done(false)}>
+        <GlassBtn className="btn" onClick={() => done(false)}>
           {tr("Cancel")}
-        </button>
-        <button ref={btn} className={`btn ${c.danger ? "danger-solid" : "primary"}`} onClick={() => done(true)} onKeyDown={(e) => e.key === "Enter" && done(true)}>
+        </GlassBtn>
+        <GlassBtn ref={btn} className={`btn ${c.danger ? "danger-solid" : "primary"}`} onClick={() => done(true)} onKeyDown={(e) => e.key === "Enter" && done(true)}>
           {c.confirmLabel}
-        </button>
+        </GlassBtn>
       </div>
     </Modal>
   );
@@ -93,12 +96,12 @@ export function PromptDialog() {
         }}
       />
       <div className="dialog-actions">
-        <button className="btn" onClick={() => done(null)}>
+        <GlassBtn className="btn" onClick={() => done(null)}>
           {tr("Cancel")}
-        </button>
-        <button className="btn primary" onClick={() => done(value)}>
+        </GlassBtn>
+        <GlassBtn className="btn primary" onClick={() => done(value)}>
           {p.confirmLabel ?? "OK"}
-        </button>
+        </GlassBtn>
       </div>
     </Modal>
   );
@@ -153,19 +156,19 @@ export function TransferQuestions() {
           {tr("Apply to all conflicts")}{remaining > 1 ? " " + tr("({n} more waiting)", { n: remaining - 1 }) : ""}
         </label>
         <div className="dialog-actions">
-          <button className="btn" onClick={() => answer("skip")}>
+          <GlassBtn className="btn" onClick={() => answer("skip")}>
             {tr("Skip")}
-          </button>
-          <button className="btn" onClick={() => answer("replaceIfNewer")}>
+          </GlassBtn>
+          <GlassBtn className="btn" onClick={() => answer("replaceIfNewer")}>
             {tr("Replace if Newer")}
-          </button>
-          <button className="btn danger" onClick={() => answer("replace")}>
+          </GlassBtn>
+          <GlassBtn className="btn danger" onClick={() => answer("replace")}>
             {tr("Replace")}
-          </button>
+          </GlassBtn>
           {/* the default (Enter) action never destroys data */}
-          <button className="btn primary" autoFocus onClick={() => answer("keepBoth")}>
+          <GlassBtn className="btn primary" autoFocus onClick={() => answer("keepBoth")}>
             {tr("Keep Both")}
-          </button>
+          </GlassBtn>
         </div>
       </Modal>
     );
@@ -186,7 +189,7 @@ export function TransferQuestions() {
       {q.data.path && <p className="mono small truncate">{q.data.path}</p>}
       <div className="dialog-actions">
         {elevated && (
-          <button
+          <GlassBtn
             className="btn"
             onClick={() => {
               // skip it here; Windows' copy engine redoes this one item with administrator rights
@@ -197,20 +200,20 @@ export function TransferQuestions() {
             }}
           >
             {tr("Retry as Administrator")}
-          </button>
+          </GlassBtn>
         )}
-        <button className="btn" onClick={() => answer("abort")}>
+        <GlassBtn className="btn" onClick={() => answer("abort")}>
           {tr("Stop")}
-        </button>
-        <button className="btn" onClick={() => answer("skipAll")}>
+        </GlassBtn>
+        <GlassBtn className="btn" onClick={() => answer("skipAll")}>
           {tr("Skip All")}
-        </button>
-        <button className="btn" onClick={() => answer("skip")}>
+        </GlassBtn>
+        <GlassBtn className="btn" onClick={() => answer("skip")}>
           {tr("Skip")}
-        </button>
-        <button className="btn primary" onClick={() => answer("retry")}>
+        </GlassBtn>
+        <GlassBtn className="btn primary" onClick={() => answer("retry")}>
           {tr("Try Again")}
-        </button>
+        </GlassBtn>
       </div>
     </Modal>
   );
@@ -222,7 +225,8 @@ export function Toasts() {
   return (
     <div className="toasts" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast toast-${t.tone}`}>
+        <div key={t.id} className={`toast toast-${t.tone}`} data-glass-host="">
+          <Glass look="pill" />
           {t.tone === "error" ? <AlertTriangle size={15} /> : t.tone === "success" ? <CheckCircle2 size={15} /> : null}
           <span className="toast-msg">{t.message}</span>
           {t.action && (

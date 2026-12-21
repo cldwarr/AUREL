@@ -4,6 +4,7 @@ export type ViewMode = "icons" | "list" | "details" | "columns" | "gallery";
 export type ThemeChoice = "system" | "light" | "dark";
 /** Colour scheme on top of light / dark (see tokens.css). */
 export type Palette = "default" | "graphite" | "midnight" | "sand" | "forest" | "rose" | "oled";
+export type LiquidSceneId = "silver" | "aurora" | "ocean" | "dusk" | "accent" | "desktop";
 export type ColumnId = "name" | "modified" | "kind" | "size" | "created" | "attrs" | "location";
 
 export interface ColumnConfig {
@@ -37,8 +38,11 @@ export interface Settings {
   glass: boolean;
   /** UI language; changing it reloads the window (see i18n). */
   language?: "system" | "en" | "ru";
-  /** Backdrop behind the translucent sidebar: see-through Acrylic or wallpaper-tinted Mica. */
-  material: "acrylic" | "mica";
+  /** With `glass`: see-through Acrylic, wallpaper-tinted Mica, or the Liquid Glass look. */
+  material: "acrylic" | "mica" | "liquid";
+  /** Liquid Glass: the picture behind the glass, and how clear the glass is (0–100). */
+  liquidScene: LiquidSceneId;
+  liquidClarity: number;
   showHidden: boolean;
   showSystem: boolean;
   showExtensions: boolean;
@@ -86,6 +90,8 @@ const defaults: Settings = {
   folderColors: {},
   glass: true,
   material: "acrylic",
+  liquidScene: "silver",
+  liquidClarity: 80,
   showHidden: false,
   showSystem: false,
   showExtensions: true,

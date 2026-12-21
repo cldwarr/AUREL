@@ -62,6 +62,8 @@ interface UiStore {
   duplicates: string[] | null;
   quickLook: boolean;
   settingsOpen: boolean;
+  /** Quick open (Ctrl+K). */
+  paletteOpen: boolean;
   transfersOpen: boolean;
   infoPath: string | null;
   focusAddress: number;
@@ -85,6 +87,7 @@ export const useUi = create<UiStore>((set) => ({
   duplicates: null,
   quickLook: false,
   settingsOpen: false,
+  paletteOpen: false,
   transfersOpen: false,
   infoPath: null,
   focusAddress: 0,

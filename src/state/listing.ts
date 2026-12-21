@@ -63,73 +63,26 @@ interface ListingStore {
 const requests = new Map<string, number>();
 let reqSeq = 0;
 
+/** Reads in progress, so changes that arrive meanwhile lead to one more read instead of restarting it. */
+const running = new Map<string, { path: string; done: Promise<void>; next?: Promise<void> }>();
+
 export const useListing = create<ListingStore>((set, get) => ({
   byKey: {},
-  async load(key, path, opts) {
-    if (isItemList(path)) return loadItemList(key, path, set, get);
-    if (isShellPath(path) || isServerRoot(path)) return loadOther(key, path, set, get);
-    if (isVirtual(path)) {
-      set((s) => ({ byKey: { ...s.byKey, [key]: { path, items: [], loading: false, error: null, version: 0, elapsedMs: 0 } } }));
-      return;
-    }
-    const req = ++reqSeq;
-    requests.set(key, req);
-    const prev = get().byKey[key];
-    const soft = !!opts?.soft && prev && samePath(prev.path, path);
-    set((s) => ({
-      byKey: {
-        ...s.byKey,
-        [key]: {
-          path,
-          items: soft ? prev.items : [],
-          loading: true,
-          error: null,
-          version: prev?.version ?? 0,
-          elapsedMs: 0,
-        },
-      },
-    }));
-    const acc: FileItem[] = [];
-    let lastFlush = performance.now();
-    let flushedOnce = false;
-    const flush = () => {
-      if (requests.get(key) !== req) return;
-      set((s) => ({ byKey: { ...s.byKey, [key]: { ...s.byKey[key], items: acc.slice() } } }));
-    };
-    try {
-      const res = await api.listDir(path, (batch) => {
-        if (requests.get(key) !== req) return;
-        for (const e of batch) acc.push(toItem(path, e));
-        // progressive rendering for huge folders (never for soft refreshes: avoids flicker).
-        // The first batch is shown at once; after that, re-sorting a growing array costs more than
-        // it gives on local disks, so intermediate updates only happen on slow (network) folders.
-        const now = performance.now();
-        if (!soft && (!flushedOnce || now - lastFlush > 600)) {
-          flushedOnce = true;
-          lastFlush = now;
-          flush();
-        }
+  load(key, path, opts) {
+    const cur = running.get(key);
+    if (opts?.soft && cur && samePath(cur.path, path)) {
+      cur.next ??= cur.done.then(() => {
+        const l = get().byKey[key];
+        return l && samePath(l.path, path) ? get().load(key, path, opts) : undefined;
       });
-      if (requests.get(key) !== req) return;
-      // a refresh keeps the folder sizes it already knows until fresh ones arrive (no flicker)
-      if (soft && everythingReady()) {
-        const known = new Map(prev.items.filter((i) => i.isDir && i.sizeKnown).map((i) => [i.name, i.size]));
-        if (known.size)
-          for (let i = 0; i < acc.length; i++) {
-            const size = acc[i].isDir ? known.get(acc[i].name) : undefined;
-            if (size !== undefined) acc[i] = { ...acc[i], size, sizeKnown: true };
-          }
-      }
-      set((s) => ({
-        byKey: {
-          ...s.byKey,
-          [key]: { path: res.path || path, items: acc, loading: false, error: null, version: (s.byKey[key]?.version ?? 0) + 1, elapsedMs: res.elapsedMs },
-        },
-      }));
-    } catch (e) {
-      if (requests.get(key) !== req) return;
-      set((s) => ({ byKey: { ...s.byKey, [key]: { ...s.byKey[key], items: [], loading: false, error: e as FsError } } }));
+      return cur.next;
     }
+    const entry = { path, done: Promise.resolve() };
+    running.set(key, entry);
+    entry.done = readFolder(key, path, opts, set, get).finally(() => {
+      if (running.get(key) === entry) running.delete(key);
+    });
+    return entry.done;
   },
   applyFolderSizes(key, path, sizes) {
     const l = get().byKey[key];
@@ -153,6 +106,75 @@ export const useListing = create<ListingStore>((set, get) => ({
   },
 }));
 
+type SetState = (f: (s: ListingStore) => Partial<ListingStore>) => void;
+
+async function readFolder(key: string, path: string, opts: { soft?: boolean } | undefined, set: SetState, get: () => ListingStore): Promise<void> {
+  if (isItemList(path)) return loadItemList(key, path, set, get);
+  if (isShellPath(path) || isServerRoot(path)) return loadOther(key, path, set, get);
+  if (isVirtual(path)) {
+    set((s) => ({ byKey: { ...s.byKey, [key]: { path, items: [], loading: false, error: null, version: 0, elapsedMs: 0 } } }));
+    return;
+  }
+  const req = ++reqSeq;
+  requests.set(key, req);
+  const prev = get().byKey[key];
+  const soft = !!opts?.soft && prev && samePath(prev.path, path);
+  set((s) => ({
+    byKey: {
+      ...s.byKey,
+      [key]: {
+        path,
+        items: soft ? prev.items : [],
+        loading: true,
+        error: null,
+        version: prev?.version ?? 0,
+        elapsedMs: 0,
+      },
+    },
+  }));
+  const acc: FileItem[] = [];
+  let lastFlush = performance.now();
+  let flushedOnce = false;
+  const flush = () => {
+    if (requests.get(key) !== req) return;
+    set((s) => ({ byKey: { ...s.byKey, [key]: { ...s.byKey[key], items: acc.slice() } } }));
+  };
+  try {
+    const res = await api.listDir(path, (batch) => {
+      if (requests.get(key) !== req) return;
+      for (const e of batch) acc.push(toItem(path, e));
+      // progressive rendering for huge folders (never for soft refreshes: avoids flicker).
+      // The first batch is shown at once; after that, re-sorting a growing array costs more than
+      // it gives on local disks, so intermediate updates only happen on slow (network) folders.
+      const now = performance.now();
+      if (!soft && (!flushedOnce || now - lastFlush > 600)) {
+        flushedOnce = true;
+        lastFlush = now;
+        flush();
+      }
+    });
+    if (requests.get(key) !== req) return;
+    // a refresh keeps the folder sizes it already knows until fresh ones arrive (no flicker)
+    if (soft && everythingReady()) {
+      const known = new Map(prev.items.filter((i) => i.isDir && i.sizeKnown).map((i) => [i.name, i.size]));
+      if (known.size)
+        for (let i = 0; i < acc.length; i++) {
+          const size = acc[i].isDir ? known.get(acc[i].name) : undefined;
+          if (size !== undefined) acc[i] = { ...acc[i], size, sizeKnown: true };
+        }
+    }
+    set((s) => ({
+      byKey: {
+        ...s.byKey,
+        [key]: { path: res.path || path, items: acc, loading: false, error: null, version: (s.byKey[key]?.version ?? 0) + 1, elapsedMs: res.elapsedMs },
+      },
+    }));
+  } catch (e) {
+    if (requests.get(key) !== req) return;
+    set((s) => ({ byKey: { ...s.byKey, [key]: { ...s.byKey[key], items: [], loading: false, error: e as FsError } } }));
+  }
+}
+
 const blank = (name: string, path: string, isDir: boolean, size = 0, modified = 0): FileItem => ({
   name,
   path,
@@ -168,7 +190,7 @@ const blank = (name: string, path: string, isDir: boolean, size = 0, modified = 
 });
 
 /** A device folder (MTP) through the shell, or the shares of `\\server`. */
-async function loadOther(key: string, path: string, set: (f: (s: ListingStore) => Partial<ListingStore>) => void, get: () => ListingStore) {
+async function loadOther(key: string, path: string, set: SetState, get: () => ListingStore) {
   const req = ++reqSeq;
   requests.set(key, req);
   const prev = get().byKey[key];
@@ -200,7 +222,7 @@ async function loadOther(key: string, path: string, set: (f: (s: ListingStore) =
 }
 
 /** Recent (AUREL's own list + Windows Recent items) or a tag: real files from many folders. */
-async function loadItemList(key: string, path: string, set: (f: (s: ListingStore) => Partial<ListingStore>) => void, get: () => ListingStore) {
+async function loadItemList(key: string, path: string, set: SetState, get: () => ListingStore) {
   const req = ++reqSeq;
   requests.set(key, req);
   const prev = get().byKey[key];
@@ -231,11 +253,38 @@ async function loadItemList(key: string, path: string, set: (f: (s: ListingStore
 }
 
 /** Reloads every open listing showing `path` (after an operation or a watcher event). */
-export function refreshPath(path: string) {
+export async function refreshPath(path: string): Promise<void> {
   const { byKey, load } = useListing.getState();
-  for (const [key, l] of Object.entries(byKey)) {
-    if (samePath(l.path, path)) void load(key, l.path, { soft: true });
-  }
   // search results may contain the changed items too
   useSearch.getState().rerunAll();
+  await Promise.all(Object.entries(byKey).map(([key, l]) => (samePath(l.path, path) ? load(key, l.path, { soft: true }) : undefined)));
+}
+
+const pace = new Map<string, { free: number; timer: boolean; reading: boolean; again: boolean }>();
+
+/**
+ * A folder on screen was changed by some program. It is read again at once, but a folder that keeps
+ * changing (a download, a build) gets at most a fifth of the time: the longer a read takes, the
+ * longer the pause after it.
+ */
+export function folderChanged(path: string) {
+  const key = path.toLowerCase();
+  if (pace.size > 200) pace.clear();
+  const p = pace.get(key) ?? { free: 0, timer: false, reading: false, again: false };
+  pace.set(key, p);
+  if (p.reading) p.again = true;
+  if (p.reading || p.timer) return;
+  p.timer = true;
+  window.setTimeout(async () => {
+    p.timer = false;
+    p.reading = true;
+    const t0 = performance.now();
+    await refreshPath(path).catch(() => undefined);
+    const now = performance.now();
+    p.reading = false;
+    p.free = now + Math.min(5000, (now - t0) * 4);
+    if (!p.again) return;
+    p.again = false;
+    folderChanged(path);
+  }, Math.max(0, p.free - performance.now()));
 }

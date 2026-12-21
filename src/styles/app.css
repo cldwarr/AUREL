@@ -558,7 +558,6 @@
   border-radius: var(--r-md);
   padding: 0 4px;
   transition: background var(--t-fast);
-  mask-image: linear-gradient(to right, transparent 0, #000 12px);
 }
 .breadcrumbs:hover {
   background: var(--field);
@@ -568,6 +567,9 @@
   align-items: center;
   flex: none;
   min-width: 0;
+}
+.crumb-wrap[hidden] {
+  display: none;
 }
 .crumb-wrap:last-of-type {
   flex: 0 1 auto;
@@ -636,6 +638,9 @@
   padding: 0 46px 0 28px;
   user-select: text;
   transition: background var(--t-fast), box-shadow var(--t-fast);
+}
+.search:not(.has-value) input {
+  padding-right: 28px;
 }
 .search input::placeholder {
   color: var(--text-3);
@@ -898,11 +903,26 @@ body.resizing-col * {
   min-height: 34px;
   flex-wrap: wrap;
   row-gap: 4px;
-  padding-block: 3px;
-  padding: 0 12px;
+  position: relative;
+  padding: 3px 44px 3px 12px;
   border-bottom: 0.5px solid var(--separator);
   font-size: var(--fs-sm);
   min-width: 0;
+}
+/* the counter gives way before the engine badge has to wrap */
+.search-bar > .truncate {
+  flex: 1 1 0;
+  min-width: 60px;
+  text-align: right;
+}
+.search-bar > .grow:has(+ .truncate) {
+  flex: 0 0 0;
+}
+/* always in the corner, also when the filters take two rows */
+.search-bar > .icon-btn {
+  position: absolute;
+  right: 12px;
+  top: 6px;
 }
 .search-bar .segmented {
   margin: 0;
@@ -1158,3 +1178,8 @@ body.resizing-col * {
 
 /* sidebar: colour tags */
 .sb-tag { width: 10px; height: 10px; border-radius: 50%; margin: 0 3px; }
+
+/* a body of glass only exists in the Liquid Glass look; elsewhere its buttons sit in the row themselves */
+.glass-group:not(.tb-group) {
+  display: contents;
+}

@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 pub struct Watchers {
@@ -22,8 +22,9 @@ impl Watchers {
             .spawn(move || loop {
                 let Ok(first) = rx.recv() else { break };
                 let mut dirty = HashSet::from([first]);
-                // coalesce bursts (e.g. extracting an archive) into one refresh
-                loop {
+                // coalesce bursts (e.g. extracting an archive) into one refresh, but show a long one as it goes
+                let started = Instant::now();
+                while started.elapsed() < Duration::from_secs(1) {
                     match rx.recv_timeout(Duration::from_millis(150)) {
                         Ok(d) => {
                             dirty.insert(d);

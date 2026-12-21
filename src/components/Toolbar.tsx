@@ -15,7 +15,7 @@ import {
   TableProperties,
   X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { goUp, navigate, newFolder, refresh, setView } from "../actions";
 import { api } from "../ipc/api";
 import { crumbs, inArchive, isVirtual, type Crumb } from "../lib/path";
@@ -26,6 +26,8 @@ import { reportError, useUi } from "../state/ui";
 import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/workspace";
 import { hasFilters } from "../lib/searchFilters";
 import { DRAG_MIME, readDrag } from "./dnd";
+import { Glass } from "./liquid/Glass";
+import { Segmented } from "./liquid/controls";
 import { dropOp, transfer } from "../actions";
 
 import { t } from "../i18n";
@@ -36,6 +38,8 @@ const views: { id: ViewMode; icon: typeof List; label: string; key: string }[] =
   { id: "columns", icon: Columns3, label: t("Columns"), key: "Ctrl+4" },
   { id: "gallery", icon: GalleryHorizontalEnd, label: t("Gallery"), key: "Ctrl+5" },
 ];
+
+const viewOptions = views.map((v) => ({ value: v.id, label: <v.icon size={15} />, title: `${v.label} (${v.key})` }));
 
 function useTab(pane: PaneId) {
   return useWorkspace((s) => {
@@ -63,14 +67,24 @@ function AddressBar({ pane, path }: { pane: PaneId; path: string }) {
     }
   }, [editing, path]);
 
-  // keep the current folder visible: when the trail is too long it is cut on the left
+  // keep the current folder visible: when the trail is too long, its first folders move into a "…" menu
   const trail = useRef<HTMLDivElement>(null);
+  const openMenu = useUi((s) => s.openMenu);
   useLayoutEffect(() => {
     const el = trail.current;
     if (!el) return;
-    const toEnd = () => (el.scrollLeft = el.scrollWidth);
-    toEnd();
-    const ro = new ResizeObserver(toEnd);
+    const fit = () => {
+      const [more, ...steps] = [...el.querySelectorAll<HTMLElement>(".crumb-wrap")];
+      if (!more) return;
+      more.hidden = true;
+      for (const s of steps) s.hidden = false;
+      for (let i = 0; i < steps.length - 1 && el.scrollWidth > el.clientWidth; i++) {
+        more.hidden = false;
+        steps[i].hidden = true;
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
   }, [path, editing]);
@@ -109,6 +123,20 @@ function AddressBar({ pane, path }: { pane: PaneId; path: string }) {
   const list: Crumb[] = crumbs(path, labelForPath);
   return (
     <div ref={trail} className="breadcrumbs" onClick={(e) => e.target === e.currentTarget && setEditing(true)} title={t("Click to edit the path (Ctrl+L)")}>
+      <span className="crumb-wrap" hidden>
+        <button
+          className="crumb"
+          aria-label={t("Show the folders above")}
+          title={t("Show the folders above")}
+          onClick={(e) => {
+            const steps = [...trail.current!.querySelectorAll<HTMLElement>(".crumb-wrap")].slice(1);
+            const r = e.currentTarget.getBoundingClientRect();
+            openMenu({ x: r.left, y: r.bottom + 6, items: list.filter((_, i) => steps[i]?.hidden).reverse().map((c) => ({ id: c.path, label: c.label, run: () => navigate(c.path, pane) })) });
+          }}
+        >
+          …
+        </button>
+      </span>
       {list.map((c, i) => (
         <span key={c.path} className="crumb-wrap">
           {i > 0 && <ChevronRight size={13} className="crumb-sep" />}
@@ -163,7 +191,8 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
     ref.current?.blur();
   };
   return (
-    <div className={`search${query ? " has-value" : ""}`}>
+    <div className={`search${query ? " has-value" : ""}`} data-glass-host="">
+      <Glass look="field" />
       <Search size={14} className="search-icon" />
       <input
         ref={ref}
@@ -225,12 +254,14 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
           className="search-history"
           role="listbox"
           onMouseDown={(e) => e.preventDefault()}
+          data-glass-host=""
           // fixed, so the toolbar (which clips its overflow in narrow panes) can't cut it off
           style={(() => {
             const r = ref.current?.getBoundingClientRect();
             return r ? { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right), width: Math.max(r.width, 260) } : undefined;
           })()}
         >
+          <Glass look="panel" />
           <div className="sh-title muted">{t("Recent searches")}</div>
           {suggestions.map((s, i) => (
             <div key={s} role="option" aria-selected={i === hi} className={`sh-item${i === hi ? " active" : ""}`} onClick={() => pick(s)} onMouseEnter={() => setHi(i)}>
@@ -258,7 +289,7 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
   );
 }
 
-export function Toolbar({ pane }: { pane: PaneId }) {
+export const Toolbar = memo(function Toolbar({ pane }: { pane: PaneId }) {
   const tab = useTab(pane);
   const path = currentPath(tab);
   const showPreview = useSettings((s) => s.showPreview);
@@ -279,7 +310,8 @@ export function Toolbar({ pane }: { pane: PaneId }) {
 
   return (
     <div className="toolbar">
-      <div className="tb-group nav">
+      <div className="tb-group nav glass-group" role="toolbar" aria-label={t("Navigation")} data-glass-host="">
+        <Glass look="control" />
         <button className="tb-btn" disabled={tab.index === 0} onClick={() => w().back(pane)} onContextMenu={(e) => historyMenu(e, -1)} title={t("Back (Alt+←)")}>
           <ChevronLeft size={19} />
         </button>
@@ -299,32 +331,26 @@ export function Toolbar({ pane }: { pane: PaneId }) {
           <RotateCw size={14} />
         </button>
       </div>
-      <div className="address grow">
+      <div className="address grow" data-glass-host="">
+        <Glass look="field" />
         <AddressBar pane={pane} path={path} />
       </div>
       <div className="tb-group">
-        <button className="tb-btn" disabled={isVirtual(path) || inArchive(path)} onClick={() => void newFolder()} title={t("New folder (Ctrl+Shift+N)")}>
-          <FolderPlus size={16} />
-        </button>
-        <div className="segmented" role="radiogroup" aria-label={t("View")}>
-          {views.map((v) => (
-            <button
-              key={v.id}
-              className={`seg${tab.view === v.id ? " on" : ""}`}
-              onClick={() => setView(v.id, pane)}
-              title={`${v.label} (${v.key})`}
-              role="radio"
-              aria-checked={tab.view === v.id}
-            >
-              <v.icon size={15} />
-            </button>
-          ))}
+        <div className="glass-group" data-glass-host="">
+          <Glass look="control" />
+          <button className="tb-btn" disabled={isVirtual(path) || inArchive(path)} onClick={() => void newFolder()} title={t("New folder (Ctrl+Shift+N)")}>
+            <FolderPlus size={16} />
+          </button>
         </div>
-        <button className={`tb-btn${showPreview ? " on" : ""}`} onClick={() => set({ showPreview: !showPreview })} title={t("Preview pane (Alt+P)")}>
-          <PanelRight size={16} />
-        </button>
+        <Segmented label={t("View")} value={tab.view} onChange={(v) => setView(v, pane)} options={viewOptions} />
+        <div className="glass-group" data-glass-host="">
+          <Glass look="control" />
+          <button className={`tb-btn${showPreview ? " on" : ""}`} onClick={() => set({ showPreview: !showPreview })} title={t("Preview pane (Alt+P)")}>
+            <PanelRight size={16} />
+          </button>
+        </div>
       </div>
       <SearchField pane={pane} tab={tab} />
     </div>
   );
-}
+});

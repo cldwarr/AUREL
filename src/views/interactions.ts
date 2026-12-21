@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { startNativeDrag } from "../nativeDrag";
 import { ctx, dropOp, openItem, transfer, useClip } from "../actions";
 import { DRAG_MIME, readDrag } from "../components/dnd";
@@ -103,7 +103,7 @@ export function useItemHandlers(pane: PaneId, tabId: string, dir: string) {
   );
 
   /** Drop target handling for folders inside the view. */
-  const folderDropProps = (item: FileItem) =>
+  const folderDropProps = useCallback((item: FileItem) =>
     item.isDir
       ? {
           onDragOver: (e: React.DragEvent) => {
@@ -123,9 +123,9 @@ export function useItemHandlers(pane: PaneId, tabId: string, dir: string) {
             void transfer(dropOp(d.paths, item.path, e), d.paths, item.path, pane);
           },
         }
-      : {};
+      : {}, [pane]);
 
-  const backgroundDropProps = {
+  const backgroundDropProps = useMemo(() => ({
     onDragOver: (e: React.DragEvent) => {
       if (!e.dataTransfer.types.includes(DRAG_MIME) || isVirtual(dir)) return;
       e.preventDefault();
@@ -137,9 +137,11 @@ export function useItemHandlers(pane: PaneId, tabId: string, dir: string) {
       if (!d || isVirtual(dir) || d.sourceDir.toLowerCase() === dir.toLowerCase()) return;
       void transfer(dropOp(d.paths, dir, e), d.paths, dir, pane);
     },
-  };
+  }), [pane, dir]);
 
-  return {
+  // one object for the life of the folder: rows and cells are memoised on it, so scrolling
+  // only renders the rows that come into view
+  return useMemo(() => ({
     onItemMouseDown,
     onItemClick,
     onItemDoubleClick,
@@ -150,7 +152,7 @@ export function useItemHandlers(pane: PaneId, tabId: string, dir: string) {
     onItemDragStart,
     folderDropProps,
     backgroundDropProps,
-  };
+  }), [onItemMouseDown, onItemClick, onItemDoubleClick, onItemAuxClick, onItemContextMenu, onBackgroundContextMenu, onBackgroundMouseDown, onItemDragStart, folderDropProps, backgroundDropProps]);
 }
 
 export function useIsCut(path: string) {

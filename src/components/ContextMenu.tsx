@@ -1,6 +1,7 @@
 import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useUi, type MenuItem } from "../state/ui";
+import { Glass } from "./liquid/Glass";
 
 function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: number; y: number; onClose: () => void; depth?: number }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -24,7 +25,7 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
   const enabled = (i: number) => items[i] && !items[i].separator && !items[i].disabled && !items[i].swatches;
 
   const openSub = (i: number) => {
-    const el = ref.current?.children[i] as HTMLElement | undefined;
+    const el = ref.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
     if (!el || !items[i].submenu) return;
     const r = el.getBoundingClientRect();
     setSub({ index: i, x: r.right - 2, y: r.top - 5 });
@@ -68,7 +69,9 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
         role="menu"
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.preventDefault()}
+        data-glass-host=""
       >
+        <Glass look="panel" />
         {items.map((it, i) =>
           it.separator ? (
             <div key={it.id} className="menu-sep" role="separator" />
@@ -94,6 +97,7 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
           ) : (
             <div
               key={it.id}
+              data-index={i}
               className={`menu-item${it.disabled ? " disabled" : ""}${it.danger ? " danger" : ""}${active === i || sub?.index === i ? " active" : ""}`}
               role="menuitem"
               aria-disabled={it.disabled}

@@ -1,16 +1,18 @@
-import { X } from "lucide-react";
+import { Monitor, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { checkForUpdates, installUpdate, useUpdates } from "../updater";
 import { api } from "../ipc/api";
 import { formatSize } from "../lib/format";
 import { folderPalette } from "../lib/folderColors";
 import { ICON_MAX, ICON_MIN } from "../zoom";
-import { useSettings, type Palette, type ThemeChoice, type ViewMode } from "../state/settings";
+import { useSettings, type LiquidSceneId, type Palette, type ThemeChoice, type ViewMode } from "../state/settings";
 import { useSearch } from "../state/search";
 import { useSystem } from "../state/system";
 import { promptDialog, reportError, useUi } from "../state/ui";
 
 import { setLanguage, t as tr } from "../i18n";
+import { Glass } from "./liquid/Glass";
+import { Range, Segmented, Switch } from "./liquid/controls";
 const PALETTES: [Palette, string][] = [
   ["default", tr("Standard")],
   ["graphite", tr("Graphite")],
@@ -19,6 +21,14 @@ const PALETTES: [Palette, string][] = [
   ["forest", tr("Forest")],
   ["rose", tr("Rose")],
   ["oled", tr("Contrast")],
+];
+const SCENES: [LiquidSceneId, string][] = [
+  ["silver", tr("Silver")],
+  ["aurora", tr("Aurora")],
+  ["ocean", tr("Ocean")],
+  ["dusk", tr("Dusk")],
+  ["accent", tr("Accent")],
+  ["desktop", tr("Desktop")],
 ];
 const ACCENTS = ["system", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#30d158", "#64d2ff", "#8e8e93"];
 
@@ -212,9 +222,7 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
         <div>{label}</div>
         {hint && <div className="muted small">{hint}</div>}
       </div>
-      <button className={`switch${checked ? " on" : ""}`} role="switch" aria-checked={checked} onClick={() => onChange(!checked)}>
-        <i />
-      </button>
+      <Switch checked={checked} onChange={onChange} label={label} />
     </label>
   );
 }
@@ -232,9 +240,11 @@ export function SettingsDialog() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, setUi]);
   if (!open) return null;
+  const liquid = s.glass && s.material === "liquid";
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && setUi({ settingsOpen: false })}>
-      <div className="dialog settings" role="dialog" aria-label={tr("Settings")}>
+      <div className="dialog settings" role="dialog" aria-label={tr("Settings")} data-glass-host="">
+        <Glass look="dialog" />
         <div className="settings-head">
           <h2>{tr("Settings")}</h2>
           <button className="icon-btn" onClick={() => setUi({ settingsOpen: false })}>
@@ -246,29 +256,31 @@ export function SettingsDialog() {
             <h3>{tr("Appearance")}</h3>
             <div className="set-row">
               <div className="grow">{tr("Language")}</div>
-              <div className="segmented text">
-                {(
-                  [
-                    ["system", tr("Like Windows")],
-                    ["en", "English"],
-                    ["ru", "Русский"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button key={id} className={`seg${(s.language ?? "system") === id ? " on" : ""}`} onClick={() => id !== (s.language ?? "system") && setLanguage(id)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                text
+                label={tr("Language")}
+                value={s.language ?? "system"}
+                onChange={setLanguage}
+                options={[
+                  { value: "system", label: tr("Like Windows") },
+                  { value: "en", label: "English" },
+                  { value: "ru", label: "Русский" },
+                ]}
+              />
             </div>
             <div className="set-row">
               <div className="grow">{tr("Theme")}</div>
-              <div className="segmented text">
-                {(["system", "light", "dark"] as ThemeChoice[]).map((t) => (
-                  <button key={t} className={`seg${s.theme === t ? " on" : ""}`} onClick={() => s.set({ theme: t })}>
-                    {tr(t === "system" ? "Like Windows" : t === "light" ? "Light" : "Dark")}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                text
+                label={tr("Theme")}
+                value={s.theme}
+                onChange={(theme: ThemeChoice) => s.set({ theme })}
+                options={[
+                  { value: "system", label: tr("Like Windows") },
+                  { value: "light", label: tr("Light") },
+                  { value: "dark", label: tr("Dark") },
+                ]}
+              />
             </div>
             <div className="set-row stack">
               <div className="grow">{tr("Color scheme")}</div>
@@ -328,30 +340,55 @@ export function SettingsDialog() {
             </div>
             <div className="set-row">
               <div className="grow">
-                <div>{tr("Sidebar background")}</div>
+                <div>{tr("Window material")}</div>
                 <div className="muted small">
-                  {appearance && !appearance.transparency
-                    ? tr("Transparency effects are turned off in Windows settings.")
-                    : tr("Transparent shows the windows behind AUREL; Mica tints with the wallpaper.")}
+                  {liquid
+                    ? tr("Clear glass controls that bend and light up what is behind them.")
+                    : appearance && !appearance.transparency
+                      ? tr("Transparency effects are turned off in Windows settings.")
+                      : tr("Transparent shows the windows behind AUREL; Mica tints with the wallpaper.")}
                 </div>
               </div>
-              <div className="segmented text">
-                {(
-                  [
-                    ["acrylic", tr("Transparent")],
-                    ["mica", tr("Mica")],
-                    ["solid", tr("Solid")],
-                  ] as const
-                ).map(([id, label]) => {
-                  const on = id === "solid" ? !s.glass : s.glass && s.material === id;
-                  return (
-                    <button key={id} className={`seg${on ? " on" : ""}`} onClick={() => s.set(id === "solid" ? { glass: false } : { glass: true, material: id })}>
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+              <Segmented
+                text
+                label={tr("Window material")}
+                value={s.glass ? s.material : "solid"}
+                onChange={(id) => s.set(id === "solid" ? { glass: false } : { glass: true, material: id })}
+                options={[
+                  { value: "liquid", label: "Liquid Glass" },
+                  { value: "acrylic", label: tr("Transparent") },
+                  { value: "mica", label: tr("Mica") },
+                  { value: "solid", label: tr("Solid") },
+                ]}
+              />
             </div>
+            {liquid && (
+              <>
+                <div className="set-row stack">
+                  <div className="grow">{tr("Background behind the glass")}</div>
+                  <div className="scene-cards">
+                    {SCENES.map(([id, label]) => (
+                      <button key={id} className={`theme-card${s.liquidScene === id ? " on" : ""}`} onClick={() => s.set({ liquidScene: id })} title={label}>
+                        <span className="scene-art" data-scene={id}>
+                          {id === "desktop" && <Monitor size={18} />}
+                        </span>
+                        <span className="tc-label">{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="set-row">
+                  <div className="grow">
+                    <div>{tr("Glass clarity")}</div>
+                    <div className="muted small">{tr("Lower values frost the glass so text on it reads more easily.")}</div>
+                  </div>
+                  <Range label={tr("Glass clarity")} min={0} max={100} step={5} value={s.liquidClarity} onChange={(v) => s.set({ liquidClarity: v })} />
+                  <span className="muted tnum" style={{ width: 44, textAlign: "right" }}>
+                    {s.liquidClarity}%
+                  </span>
+                </div>
+              </>
+            )}
           </section>
           <section>
             <h3>{tr("Files")}</h3>
@@ -386,7 +423,7 @@ export function SettingsDialog() {
             </div>
             <div className="set-row">
               <div className="grow">{tr("Icon size")}</div>
-              <input type="range" min={ICON_MIN} max={ICON_MAX} step={8} value={s.iconSize} onChange={(e) => s.set({ iconSize: Number(e.target.value) })} />
+              <Range label={tr("Icon size")} min={ICON_MIN} max={ICON_MAX} step={8} value={s.iconSize} onChange={(v) => s.set({ iconSize: v })} />
               <span className="muted tnum" style={{ width: 44, textAlign: "right" }}>
                 {s.iconSize}{tr("px")}
               </span>

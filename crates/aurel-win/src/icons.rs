@@ -90,7 +90,7 @@ pub fn extract(path: &str, size: u32, mode: ImageMode) -> FsResult<Vec<u8>> {
             ImageMode::Thumbnail => SIIGBF_THUMBNAILONLY.0 | SIIGBF_BIGGERSIZEOK.0,
             ImageMode::Best => SIIGBF_RESIZETOFIT.0 | SIIGBF_BIGGERSIZEOK.0,
         };
-        let s = size.clamp(16, 1024) as i32;
+        let s = size.clamp(16, 2048) as i32;
         let hbmp = factory
             .GetImage(SIZE { cx: s, cy: s }, SIIGBF(flags))
             .map_err(|e| FsError::new(ErrorKind::Unsupported, e.message()).with_path(path))?;

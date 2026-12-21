@@ -1,0 +1,7 @@
+/* Tailwind for the Liquid Glass kit's own controls only: no preflight, and only the classes its
+   files use. AUREL's styles stay plain CSS. */
+@layer theme, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components/liquid-glass";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

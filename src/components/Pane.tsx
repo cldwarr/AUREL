@@ -2,7 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { noteOpened } from "../lib/recent";
 import { dateOptions, hasFilters, kindOptions, NO_FILTERS, sizeOptions, type SearchFilters } from "../lib/searchFilters";
 import { ChevronDown, FolderOpen, Lock, RefreshCw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { refresh } from "../actions";
 import { api } from "../ipc/api";
 import { formatSize, plural } from "../lib/format";
@@ -24,6 +24,8 @@ import { NetworkView, RecycleBinView, ThisPCView } from "../views/PlacesViews";
 import { InfoPanel } from "./InfoPanel";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
+import { Glass } from "./liquid/Glass";
+import { Segmented } from "./liquid/controls";
 
 import { t, trError } from "../i18n";
 const windowLabel = getCurrentWindow().label;
@@ -40,7 +42,8 @@ function StatusBar({ items, total, selected, path, loading, hiddenCount, search 
   const drive = useSystem((s) => s.drives.find((d) => !isVirtual(path) && volumeOf(d.path) === volumeOf(path)));
   const selSize = selected.reduce((a, i) => a + (i.isDir && !i.sizeKnown ? 0 : i.size), 0);
   return (
-    <div className="statusbar tnum">
+    <div className="statusbar tnum" data-glass-host="">
+      <Glass look="pill" />
       <span>
         {selected.length > 0
           ? t("{items} selected{size} of {total}", { items: plural(selected.length, "item"), size: selSize ? ` · ${formatSize(selSize)}` : "", total: items.length })
@@ -160,27 +163,29 @@ function SearchBar({ pane, tab, path, filterOnly, scope, result, status }: { pan
               : "";
   return (
     <div className="search-bar">
-      <div className="segmented text" role="radiogroup" aria-label={t("Search scope")}>
-        {!isVirtual(path) && (
-          <button className={`seg${scope === "folder" ? " on" : ""}`} onClick={() => setScope("folder")} role="radio" aria-checked={scope === "folder"} title={t("This folder and all its subfolders")}>
-            “{label}”
-          </button>
-        )}
-        <button className={`seg${scope === "all" ? " on" : ""}`} onClick={() => setScope("all")} role="radio" aria-checked={scope === "all"} title={evReady && !contents ? t("Every drive Everything indexes") : t("Every folder the AUREL index covers")}>
-          {evReady && !contents ? t("All drives") : t("Indexed folders")}
-        </button>
-      </div>
-      <div className="segmented text" role="radiogroup" aria-label={t("Search in")}>
-        <button className={`seg${!contents ? " on" : ""}`} onClick={() => setContents(false)} role="radio" aria-checked={!contents}>
-          {t("Names")}
-        </button>
-        <button className={`seg${contents ? " on" : ""}`} onClick={() => setContents(true)} role="radio" aria-checked={contents} title={t("Search the text inside files")}>
-          {t("Contents")}
-        </button>
-      </div>
+      <Segmented
+        text
+        label={t("Search scope")}
+        value={scope}
+        onChange={setScope}
+        options={[
+          ...(isVirtual(path) ? [] : [{ value: "folder" as const, label: `“${label}”`, title: t("This folder and all its subfolders") }]),
+          { value: "all" as const, label: evReady && !contents ? t("All drives") : t("Indexed folders"), title: evReady && !contents ? t("Every drive Everything indexes") : t("Every folder the AUREL index covers") },
+        ]}
+      />
+      <Segmented
+        text
+        label={t("Search in")}
+        value={contents ? "contents" : "names"}
+        onChange={(v) => setContents(v === "contents")}
+        options={[
+          { value: "names", label: t("Names") },
+          { value: "contents", label: t("Contents"), title: t("Search the text inside files") },
+        ]}
+      />
       <FilterChips pane={pane} tab={tab} />
       <span className="grow" />
-      <span className="muted small tnum truncate">{info}</span>
+      <span className="muted small tnum truncate" title={info}>{info}</span>
       {engine && engine !== "none" && (
         <span className="ev-badge" title={badgeTitle}>
           {ENGINE_LABEL()[engine]}
@@ -275,7 +280,7 @@ export function Pane({ pane }: { pane: PaneId }) {
     return () => clearTimeout(t);
   }, [listing?.loading]);
 
-  const selectedItems = sel.selected.size ? items.filter((i) => sel.selected.has(i.path)) : [];
+  const selectedItems = useMemo(() => (sel.selected.size ? items.filter((i) => sel.selected.has(i.path)) : NO_ITEMS), [items, sel.selected]);
   const total = listing?.items.length ?? 0;
   // only items hidden by the hidden/system settings, not ones a query or filter leaves out
   const hiddenCount = q || filtered ? 0 : total - items.length;

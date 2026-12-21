@@ -7,6 +7,7 @@ import { isArchiveJob, useTransfers, type Job } from "../state/transfers";
 import { useUi } from "../state/ui";
 
 import { t } from "../i18n";
+import { Glass } from "./liquid/Glass";
 const TITLES: Record<Job["op"], string> = {
   copy: "Copying {items} to “{dest}”",
   move: "Moving {items} to “{dest}”",
@@ -85,14 +86,17 @@ export function TransfersIndicator() {
         )}
       </button>
       {open && (
-        <div className="transfers-pop" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="transfers-pop" onMouseDown={(e) => e.stopPropagation()} data-glass-host="">
+          <Glass look="panel" />
           <div className="transfers-head">
             <span>{t("Transfers")}</span>
             <button className="icon-btn" onClick={() => set({ transfersOpen: false })}>
               <X size={13} />
             </button>
           </div>
+          <div className="transfers-list">
           {jobs.length ? jobs.map((j) => <JobRow key={j.id} job={j} />) : <div className="muted transfers-empty">{t("No active transfers")}</div>}
+          </div>
         </div>
       )}
     </>

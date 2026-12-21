@@ -104,6 +104,7 @@ export const api = {
   knownFolders: () => invoke<KnownFolder[]>("known_folders"),
   drives: () => invoke<Drive[]>("drives"),
   appearance: () => invoke<SystemAppearance>("appearance"),
+  desktopWallpaper: () => invoke<string | null>("desktop_wallpaper"),
   recycle: (paths: string[]) => invoke<void>("recycle", { items: paths }),
   recycleList: () => invoke<RecycledItem[]>("recycle_list"),
   recycleRestore: (ids: string[]) => invoke<void>("recycle_restore", { ids }),

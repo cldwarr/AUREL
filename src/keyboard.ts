@@ -59,7 +59,12 @@ function isTextInput(el: EventTarget | null) {
 export function installKeyboard() {
   window.addEventListener("keydown", (e) => {
     const u = ui();
-    if (u.confirm || u.prompt || u.settingsOpen || u.menu) return;
+    if (u.confirm || u.prompt || u.settingsOpen || u.menu || u.paletteOpen || u.batchRename || u.duplicates) return;
+    // quick open works from the address bar and the search field too; by key position, so in any layout
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyK") {
+      e.preventDefault();
+      return u.set({ paletteOpen: true, quickLook: false });
+    }
     if (isTextInput(e.target)) return;
     // only while the inline rename field is actually on screen (a stale state must not swallow every shortcut)
     if (u.renaming && document.querySelector(".rename-field")) return;

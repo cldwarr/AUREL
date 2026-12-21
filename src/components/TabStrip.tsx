@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react";
-import { useRef, useState, type DragEvent } from "react";
+import { memo, useRef, useState, type DragEvent } from "react";
 import { dropOp, transfer } from "../actions";
 import { basename, isVirtual, virtualLabel } from "../lib/path";
 import { folderGlyphOf, labelForPath } from "../state/system";
@@ -9,6 +9,7 @@ import { DRAG_MIME, readDrag } from "./dnd";
 import { FolderIcon, FolderSymbol, useFolderColor } from "./FileIcon";
 
 import { t as tr } from "../i18n";
+import { Glass } from "./liquid/Glass";
 const TAB_MIME = "application/x-aurel-tab";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -50,7 +51,7 @@ function TabIcon({ path }: { path: string }) {
   return <FolderIcon size={14} color={color} />;
 }
 
-export function TabStrip({ pane }: { pane: PaneId }) {
+export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
   const tabs = useWorkspace((s) => s.panes[pane].tabs);
   const active = useWorkspace((s) => s.panes[pane].active);
   const w = useWorkspace.getState;
@@ -154,7 +155,9 @@ export function TabStrip({ pane }: { pane: PaneId }) {
           }}
           onDrop={(e) => onTabDrop(e, t)}
           title={currentPath(t)}
+          data-glass-host=""
         >
+          {t.id === active && <Glass look="field" />}
           <TabIcon path={currentPath(t)} />
           <span className="tab-title truncate">{tabTitle(t)}</span>
           {tabs.length > 1 && (
@@ -175,4 +178,4 @@ export function TabStrip({ pane }: { pane: PaneId }) {
       <div className="tabstrip-fill" data-tauri-drag-region />
     </div>
   );
-}
+});

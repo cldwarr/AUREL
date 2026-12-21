@@ -1,7 +1,8 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { TagDots } from "../components/TagDots";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileIcon } from "../components/FileIcon";
+import { useBottomSpace } from "../components/liquid/Glass";
 import type { FileItem } from "../state/listing";
 import { useTabSelection } from "../state/selection";
 import { useSettings } from "../state/settings";
@@ -92,14 +93,13 @@ export function IconView({ pane, tab, dir, items, active }: { pane: PaneId; tab:
   const rows = Math.ceil(items.length / cols);
   gridColumns.set(tab.id, cols);
 
-  const virt = useVirtualizer({ count: rows, getScrollElement: () => scrollRef.current, estimateSize: () => rowH, overscan: 4 });
+  const virt = useVirtualizer({ count: rows, getScrollElement: () => scrollRef.current, estimateSize: () => rowH, overscan: 4, scrollPaddingEnd: useBottomSpace() });
   useEffect(() => virt.measure(), [rowH]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const focusAt = useMemo(() => (sel.focus ? items.findIndex((it) => it.path === sel.focus) : -1), [items, sel.focus]);
   useEffect(() => {
-    if (!sel.focus) return;
-    const i = items.findIndex((it) => it.path === sel.focus);
-    if (i >= 0) virt.scrollToIndex(Math.floor(i / cols), { align: "auto" });
-  }, [sel.focus]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (focusAt >= 0) virt.scrollToIndex(Math.floor(focusAt / cols), { align: "auto" });
+  }, [sel.focus, focusAt >= 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const marquee = useMarquee(scrollRef, tab.id, (r) => {
     const out: string[] = [];

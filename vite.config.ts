@@ -1,8 +1,10 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [react()],
+  // Tailwind only compiles src/styles/liquid-kit.css (the Liquid Glass kit); all other CSS is plain
+  plugins: [react(), tailwindcss()],
   clearScreen: false,
   server: {
     port: 1420,

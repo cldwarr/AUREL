@@ -45,11 +45,59 @@ const nameRanks = new WeakMap<FileItem[], Map<FileItem, number>>();
 function nameRankOf(items: FileItem[]) {
   let ranks = nameRanks.get(items);
   if (!ranks) {
-    const byName = items.slice().sort((a, b) => collator.compare(a.name, b.name));
-    ranks = new Map(byName.map((it, i) => [it, i]));
+    ranks = new Map(sortByName(items).map((it, i) => [it, i]));
     nameRanks.set(items, ranks);
   }
   return ranks;
+}
+
+/** The last name order of big folders (folder → name → position). */
+const orders = new Map<string, Map<string, number>>();
+const BIG = 2000;
+
+/**
+ * Items by name. A big folder is sorted with the collator once; when it is read again (one file
+ * changed, folder sizes arrived) the names it already had keep their order, and only new ones are
+ * sorted and put in their places: a change in a 100k folder no longer freezes the window.
+ */
+function sortByName(items: FileItem[]): FileItem[] {
+  const byName = (a: FileItem, b: FileItem) => collator.compare(a.name, b.name);
+  if (items.length < BIG) return items.slice().sort(byName);
+  const dir = items[0].path.slice(0, -items[0].name.length);
+  const last = items[items.length - 1];
+  // only listings of one folder: search results come from many
+  if (last.path.slice(0, -last.name.length) !== dir || items[0].location) return items.slice().sort(byName);
+  const old = orders.get(dir);
+  const slots: (FileItem | undefined)[] = old ? new Array(old.size) : [];
+  const fresh: FileItem[] = [];
+  for (const it of items) {
+    const i = old?.get(it.name);
+    if (i === undefined) fresh.push(it);
+    else slots[i] = it;
+  }
+  fresh.sort(byName);
+  let out = fresh;
+  if (fresh.length < items.length) {
+    const known = slots.filter((x): x is FileItem => x !== undefined);
+    out = [];
+    let from = 0;
+    for (const it of fresh) {
+      let lo = from;
+      let hi = known.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (byName(known[mid], it) <= 0) lo = mid + 1;
+        else hi = mid;
+      }
+      for (; from < lo; from++) out.push(known[from]);
+      out.push(it);
+    }
+    for (; from < known.length; from++) out.push(known[from]);
+  }
+  orders.delete(dir);
+  orders.set(dir, new Map(out.map((it, i) => [it.name, i])));
+  if (orders.size > 4) orders.delete(orders.keys().next().value!);
+  return out;
 }
 
 function kindRanks(items: FileItem[]) {

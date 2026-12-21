@@ -35,6 +35,12 @@ pub fn appearance() -> theme::SystemAppearance {
     theme::appearance()
 }
 
+/// Path of the desktop wallpaper image (the "desktop" scene of the Liquid Glass look).
+#[tauri::command]
+pub fn desktop_wallpaper() -> Option<String> {
+    theme::desktop_wallpaper()
+}
+
 #[tauri::command]
 pub async fn recycle(app: AppHandle, window: Window, items: Vec<String>) -> FsResult<()> {
     let owner = hwnd_of(&window).map(|h| h.0 as isize);
