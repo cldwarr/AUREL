@@ -79,6 +79,7 @@ export function PromptDialog() {
   return (
     <Modal onClose={() => done(null)} className="narrow">
       <h2>{p.title}</h2>
+      {p.message && <p className="muted small">{p.message}</p>}
       <input
         ref={input}
         className="field"

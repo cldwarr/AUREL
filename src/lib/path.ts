@@ -5,9 +5,28 @@ export const VIRTUAL = {
   thisPC: "::thispc",
   recycle: "::recycle",
   network: "::network",
+  recent: "::recent",
 } as const;
 
 export const isVirtual = (p: string) => p.startsWith("::");
+/** Shell-namespace folders and files (phones and cameras over MTP): "::shell:" + parsing name. */
+export const SHELL_PREFIX = "::shell:";
+export const isShellPath = (p: string) => p.startsWith(SHELL_PREFIX);
+export const shellId = (p: string) => (isShellPath(p) ? p.slice(SHELL_PREFIX.length) : p);
+export const shellPath = (id: string) => SHELL_PREFIX + id;
+/** Names and parents of shell items seen so far (their ids can't be split like paths). */
+const shellMeta = new Map<string, { name: string; parent: string }>();
+export const rememberShell = (path: string, name: string, parentPath: string) => shellMeta.set(path, { name, parent: parentPath });
+export const shellName = (p: string) => shellMeta.get(p)?.name;
+/** `\\server` (the list of a server's shares). */
+export const isServerRoot = (p: string) => /^\\\\[^\\]+\\?$/.test(p);
+
+/** Virtual locations that list real files (Recent, a tag): normal views with a Location column. */
+export const isItemList = (p: string) => p === VIRTUAL.recent || p.startsWith("::tag:");
+export const tagPath = (id: string) => `::tag:${id}`;
+let tagLabel: (id: string) => string = (id) => id;
+/** Lets the tag module name tag locations without a circular import. */
+export const setTagLabeler = (f: (id: string) => string) => (tagLabel = f);
 
 export function join(dir: string, name: string): string {
   return dir.endsWith("\\") ? dir + name : `${dir}\\${name}`;
@@ -21,12 +40,14 @@ export function basename(p: string): string {
 }
 
 export function parent(p: string): string | null {
+  if (isShellPath(p)) return shellMeta.get(p)?.parent ?? VIRTUAL.thisPC;
   if (isVirtual(p)) return null;
   const t = p.replace(/[\\/]+$/, "");
   if (/^[a-zA-Z]:$/.test(t)) return VIRTUAL.thisPC;
   if (t.startsWith("\\\\")) {
     const parts = t.slice(2).split("\\");
-    if (parts.length <= 2) return VIRTUAL.network;
+    if (parts.length === 2) return "\\\\" + parts[0];
+    if (parts.length < 2) return VIRTUAL.network;
   }
   const i = t.lastIndexOf("\\");
   if (i < 0) return null;
@@ -40,6 +61,14 @@ export interface Crumb {
 }
 
 export function crumbs(p: string, labelFor?: (path: string) => string | undefined): Crumb[] {
+  if (isShellPath(p)) {
+    const out: Crumb[] = [];
+    let cur: string | null = p;
+    for (let i = 0; cur && isShellPath(cur) && i < 64; i++, cur = parent(cur)) out.unshift({ label: shellName(cur) ?? basename(shellId(cur)), path: cur });
+    if (cur && isVirtual(cur)) out.unshift({ label: virtualLabel(cur), path: cur });
+    else if (cur) return [...crumbs(cur, labelFor), ...out];
+    return out;
+  }
   if (isVirtual(p)) return [{ label: virtualLabel(p), path: p }];
   const out: Crumb[] = [];
   let cur: string | null = p.replace(/[\\/]+$/, "") || p;
@@ -65,8 +94,11 @@ export function virtualLabel(p: string): string {
       return t("Recycle Bin");
     case VIRTUAL.network:
       return t("Network");
+    case VIRTUAL.recent:
+      return t("Recent");
     default:
-      return p;
+      if (isShellPath(p)) return shellName(p) ?? basename(shellId(p));
+      return p.startsWith("::tag:") ? tagLabel(p.slice(6)) : p;
   }
 }
 

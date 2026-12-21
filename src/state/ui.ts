@@ -34,6 +34,8 @@ export interface Toast {
 
 export interface PromptState {
   title: string;
+  /** Optional explanation under the title. */
+  message?: string;
   value: string;
   placeholder?: string;
   confirmLabel?: string;
@@ -56,6 +58,8 @@ interface UiStore {
   renaming: { tab: string; path: string } | null;
   /** Items in the batch rename dialog (null: closed). */
   batchRename: FileItem[] | null;
+  /** Folders searched by the duplicate finder (null: closed). */
+  duplicates: string[] | null;
   quickLook: boolean;
   settingsOpen: boolean;
   transfersOpen: boolean;
@@ -78,6 +82,7 @@ export const useUi = create<UiStore>((set) => ({
   prompt: null,
   renaming: null,
   batchRename: null,
+  duplicates: null,
   quickLook: false,
   settingsOpen: false,
   transfersOpen: false,

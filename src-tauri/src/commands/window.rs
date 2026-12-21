@@ -80,3 +80,65 @@ pub async fn thumb_cache_clear(state: tauri::State<'_, crate::state::AppState>) 
     let disk = state.disk.clone();
     Ok(tauri::async_runtime::spawn_blocking(move || disk.clear()).await.unwrap_or(0))
 }
+
+/* ---------------- command line & Explorer integration ---------------- */
+
+static STARTUP: parking_lot::Mutex<Option<Vec<String>>> = parking_lot::Mutex::new(None);
+
+/// Paths given on the command line (`aurel.exe "D:\Photos"`), made absolute against `cwd`.
+pub fn paths_from_args(args: &[String], cwd: &std::path::Path) -> Vec<String> {
+    args.iter()
+        .skip(1)
+        .filter(|a| !a.starts_with("--") && !a.is_empty())
+        .map(|a| {
+            let p = std::path::Path::new(a.trim_matches('"'));
+            let abs = if p.is_absolute() || a.starts_with(r"\\") { p.to_path_buf() } else { cwd.join(p) };
+            aurel_fs::path::display_string(&abs)
+        })
+        .collect()
+}
+
+pub fn set_startup_paths(paths: Vec<String>) {
+    *STARTUP.lock() = Some(paths);
+}
+
+/// The paths AUREL was started with; handed out once (to the first window that asks).
+#[tauri::command]
+pub fn startup_paths() -> Vec<String> {
+    STARTUP.lock().take().unwrap_or_default()
+}
+
+/// A second `aurel.exe` was started: hand its paths to the focused (or main) window.
+pub fn second_instance(app: &AppHandle, args: Vec<String>, cwd: String) {
+    use tauri::Emitter;
+    let paths = paths_from_args(&args, std::path::Path::new(&cwd));
+    let windows = app.webview_windows();
+    let target = windows.values().find(|w| w.is_focused().unwrap_or(false)).or_else(|| windows.get("main")).or_else(|| windows.values().next());
+    if let Some(w) = target {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = app.emit_to(w.label(), "open-paths", paths);
+    }
+}
+
+#[tauri::command]
+pub fn default_manager_status() -> bool {
+    aurel_win::integration::is_default_manager()
+}
+
+#[tauri::command]
+pub fn set_default_manager(enabled: bool, label: String) -> Result<bool, String> {
+    if enabled {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        aurel_win::integration::set_default_manager(&exe.to_string_lossy(), &label).map_err(|e| e.message())?;
+    } else {
+        aurel_win::integration::unset_default_manager();
+    }
+    Ok(aurel_win::integration::is_default_manager())
+}
+
+#[tauri::command]
+pub fn set_menu_theme(mode: String) {
+    aurel_win::integration::set_menu_theme(&mode);
+}

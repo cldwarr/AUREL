@@ -9,10 +9,20 @@ pub mod dragdrop;
 pub mod everything;
 pub mod icons;
 pub mod menu;
+pub mod integration;
+pub mod namespace;
+pub mod ntfs;
 pub mod places;
+pub mod preview;
+/// Re-exported for hosts that use another `windows` version.
+pub mod preview_rect {
+    pub use windows::Win32::Foundation::RECT;
+}
+pub mod recent;
 pub mod recycle;
 pub mod shell;
 pub mod theme;
+pub mod wsearch;
 
 pub use windows::Win32::Foundation::HWND;
 

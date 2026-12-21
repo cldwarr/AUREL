@@ -135,3 +135,21 @@ export function matchesFilters(it: FileItem, f: SearchFilters): boolean {
   }
   return true;
 }
+
+/** The same filters as structured fields of an AUREL index query. */
+export function indexFilters(f: SearchFilters): { foldersOnly?: boolean; filesOnly?: boolean; exts?: string[]; minSize?: number; maxSize?: number; modifiedFrom?: number; modifiedTo?: number } {
+  const out: ReturnType<typeof indexFilters> = {};
+  if (f.kind === "folder") out.foldersOnly = true;
+  else if (f.kind !== "any") out.exts = KIND_EXTS[f.kind]!;
+  if (f.size !== "any") {
+    const [a, b] = SIZE[f.size];
+    out.minSize = a;
+    if (b !== Infinity) out.maxSize = b;
+  }
+  if (f.date !== "any") {
+    const [a, b] = dateRange(f.date);
+    if (a !== -Infinity) out.modifiedFrom = a;
+    if (b !== Infinity) out.modifiedTo = b;
+  }
+  return out;
+}

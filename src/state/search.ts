@@ -1,13 +1,20 @@
 import { create } from "zustand";
-import { api } from "../ipc/api";
-import { ATTR, type EverythingItem, type EverythingSort, type EverythingStatus, type FsError } from "../ipc/types";
+import { api, nextJobId } from "../ipc/api";
+import { ATTR, type EverythingItem, type EverythingSort, type EverythingStatus, type FsError, type IndexStatus } from "../ipc/types";
+import { everythingSyntax, hasFilters, indexFilters, matchesFilters, type SearchFilters } from "../lib/searchFilters";
 import { extOf, join } from "../lib/path";
 import type { FileItem } from "./listing";
 import { settings } from "./settings";
 import type { SortSpec } from "./workspace";
 
-/** Where a search looks: the current folder and everything below it, or every indexed drive. */
+/** Where a search looks: the current folder and everything below it, or everywhere the engine knows. */
 export type SearchScope = "folder" | "all";
+
+/** Which engine answered.
+ *  everything – Everything (voidtools); index – AUREL's own index; windows – Windows Search;
+ *  folder – a walk of the folder (nothing indexes it); content – text inside files;
+ *  none – nothing can answer (scope "all" without Everything or the index). */
+export type SearchEngine = "everything" | "index" | "windows" | "folder" | "content" | "none";
 
 /** Results beyond this are not transferred; the status bar says how many there were. */
 export const MAX_RESULTS = 5000;
@@ -20,11 +27,17 @@ export interface SearchResult {
   loading: boolean;
   error: FsError | null;
   elapsedMs: number;
+  engine?: SearchEngine;
+  /** stopped at a time or size limit: there may be more matches */
+  incomplete?: boolean;
+  /** content search: Windows Search answered too */
+  windows?: boolean;
 }
 
 interface SearchStore {
   /** null until the first check */
   status: EverythingStatus | null;
+  index: IndexStatus | null;
   /** Recent queries, newest first. */
   history: string[];
   remember: (query: string) => void;
@@ -32,6 +45,7 @@ interface SearchStore {
   clearHistory: () => void;
   byTab: Record<string, SearchResult>;
   refreshStatus: () => Promise<EverythingStatus | null>;
+  refreshIndex: () => Promise<void>;
   run: (tabId: string, req: SearchRequest, opts?: { immediate?: boolean }) => void;
   clear: (tabId: string) => void;
   /** Runs every active search again (after a file operation). */
@@ -39,14 +53,18 @@ interface SearchStore {
 }
 
 export interface SearchRequest {
+  /** what was typed */
   query: string;
+  filters: SearchFilters;
   scope: SearchScope;
   dir: string;
   sort: SortSpec;
+  contents: boolean;
 }
 
 const timers = new Map<string, number>();
 const seqs = new Map<string, number>();
+const jobs = new Map<string, number>();
 const lastRequest = new Map<string, SearchRequest>();
 
 function evSort(sort: SortSpec): EverythingSort {
@@ -63,7 +81,8 @@ function evSort(sort: SortSpec): EverythingSort {
   }
 }
 
-const signatureOf = (r: SearchRequest) => JSON.stringify([r.query.trim(), r.scope, r.scope === "folder" ? r.dir.toLowerCase() : "", r.sort.key, r.sort.dir]);
+const signatureOf = (r: SearchRequest) =>
+  JSON.stringify([r.query.trim(), r.filters, r.scope, r.scope === "folder" ? r.dir.toLowerCase() : "", r.sort.key, r.sort.dir, r.contents]);
 
 export function toSearchItem(e: EverythingItem): FileItem {
   const isDrive = e.parent === "";
@@ -91,6 +110,11 @@ export function everythingReady(status: EverythingStatus | null = useSearch.getS
   return !!status?.available && status.dbLoaded && settings().useEverything;
 }
 
+/** True when AUREL's own index has something to search. */
+export function indexReady(index: IndexStatus | null = useSearch.getState().index) {
+  return !!index?.enabled && index.entries > 0;
+}
+
 const HISTORY_KEY = "aurel.searchHistory.v1";
 const HISTORY_MAX = 20;
 function loadHistory(): string[] {
@@ -103,8 +127,48 @@ function loadHistory(): string[] {
 }
 const saveHistory = (h: string[]) => localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
 
+type Answer = Pick<SearchResult, "items" | "total" | "engine" | "incomplete" | "windows">;
+
+/** Asks the engines in order of preference. */
+async function query(tabId: string, req: SearchRequest, status: EverythingStatus | null): Promise<Answer> {
+  const text = req.query.trim();
+  const scope = req.scope === "folder" ? req.dir : null;
+  const sort = evSort(req.sort);
+  const newJob = () => {
+    const prev = jobs.get(tabId);
+    if (prev) void api.cancelJob(prev).catch(() => undefined);
+    const job = nextJobId();
+    jobs.set(tabId, job);
+    return job;
+  };
+  if (req.contents) {
+    if (text.length < 2) return { items: [], total: 0, engine: "content" };
+    const r = await api.contentSearch({ text, scope, maxResults: MAX_RESULTS, job: newJob() });
+    let items = r.items.map(toSearchItem);
+    if (hasFilters(req.filters)) items = items.filter((i) => matchesFilters(i, req.filters));
+    return { items, total: items.length, engine: "content", incomplete: r.incomplete, windows: r.sources.includes("windows") };
+  }
+  if (everythingReady(status)) {
+    const res = await api.everythingSearch({ query: [everythingSyntax(req.filters), text].filter(Boolean).join(" "), scope, sort, maxResults: MAX_RESULTS, attributes: !!status?.attributes });
+    return { items: res.items.map(toSearchItem), total: res.total, engine: "everything" };
+  }
+  const q = { text, scope, sort, maxResults: MAX_RESULTS, ...indexFilters(req.filters) };
+  if (indexReady()) {
+    const r = await api.indexSearch(q);
+    if (r.covered) return { items: r.items.map(toSearchItem), total: r.total, engine: "index" };
+  }
+  if (!scope) return { items: [], total: 0, engine: "none" };
+  if (text && !hasFilters(req.filters)) {
+    const r = await api.windowsSearch(text, scope, MAX_RESULTS).catch(() => null);
+    if (r) return { items: r.items.map(toSearchItem), total: r.total, engine: "windows" };
+  }
+  const r = await api.folderSearch(q, newJob());
+  return { items: r.items.map(toSearchItem), total: r.total, engine: "folder", incomplete: !r.complete };
+}
+
 export const useSearch = create<SearchStore>((set, get) => ({
   status: null,
+  index: null,
   byTab: {},
   history: loadHistory(),
 
@@ -136,6 +200,14 @@ export const useSearch = create<SearchStore>((set, get) => ({
     }
   },
 
+  async refreshIndex() {
+    try {
+      set({ index: await api.indexStatus() });
+    } catch {
+      set({ index: null });
+    }
+  },
+
   run(tabId, req, opts) {
     const signature = signatureOf(req);
     lastRequest.set(tabId, req);
@@ -145,36 +217,31 @@ export const useSearch = create<SearchStore>((set, get) => ({
     const seq = (seqs.get(tabId) ?? 0) + 1;
     seqs.set(tabId, seq);
     // keep the previous results on screen while typing; only the spinner changes
-    set((s) => ({ byTab: { ...s.byTab, [tabId]: { signature, items: current?.items ?? [], total: current?.total ?? 0, loading: true, error: null, elapsedMs: 0 } } }));
+    set((s) => ({ byTab: { ...s.byTab, [tabId]: { ...(current ?? { items: [], total: 0, elapsedMs: 0 }), signature, loading: true, error: null } } }));
     const go = async () => {
       const t0 = performance.now();
       try {
-        const status = get().status;
-        const res = await api.everythingSearch({
-          query: req.query,
-          scope: req.scope === "folder" ? req.dir : null,
-          sort: evSort(req.sort),
-          maxResults: MAX_RESULTS,
-          attributes: !!status?.attributes,
-        });
+        const a = await query(tabId, req, get().status);
         if (seqs.get(tabId) !== seq) return;
-        set((s) => ({
-          byTab: { ...s.byTab, [tabId]: { signature, items: res.items.map(toSearchItem), total: res.total, loading: false, error: null, elapsedMs: Math.round(performance.now() - t0) } },
-        }));
+        set((s) => ({ byTab: { ...s.byTab, [tabId]: { signature, ...a, loading: false, error: null, elapsedMs: Math.round(performance.now() - t0) } } }));
       } catch (e) {
         if (seqs.get(tabId) !== seq) return;
+        if ((e as FsError)?.kind === "Cancelled") return;
         set((s) => ({ byTab: { ...s.byTab, [tabId]: { signature, items: [], total: 0, loading: false, error: e as FsError, elapsedMs: 0 } } }));
-        // Everything may have been closed: re-check so the UI falls back to filtering
+        // Everything may have been closed: re-check so the next search uses another engine
         void get().refreshStatus();
       }
     };
     if (opts?.immediate) void go();
-    else timers.set(tabId, window.setTimeout(go, 120));
+    else timers.set(tabId, window.setTimeout(go, req.contents ? 450 : 120));
   },
 
   clear(tabId) {
     window.clearTimeout(timers.get(tabId));
     seqs.set(tabId, (seqs.get(tabId) ?? 0) + 1);
+    const job = jobs.get(tabId);
+    if (job) void api.cancelJob(job).catch(() => undefined);
+    jobs.delete(tabId);
     lastRequest.delete(tabId);
     if (!get().byTab[tabId]) return;
     set((s) => {
@@ -184,6 +251,20 @@ export const useSearch = create<SearchStore>((set, get) => ({
   },
 
   rerunAll() {
-    for (const [tabId, req] of lastRequest) get().run(tabId, req, { immediate: true });
+    // content searches read files: too costly to repeat after every file operation
+    for (const [tabId, req] of lastRequest) if (!req.contents) get().run(tabId, req, { immediate: true });
   },
 }));
+
+/** Pushes the index settings to the backend and keeps the status fresh. */
+export async function configureIndex(home: string | undefined) {
+  const s = settings();
+  if (!home && !s.indexRoots.length) return;
+  const roots = s.indexRoots.length ? s.indexRoots : [home!];
+  const excluded = s.indexExcluded ?? (home ? [`${home}\\AppData\\Local\\Temp`] : []);
+  try {
+    useSearch.setState({ index: await api.indexConfigure({ enabled: s.useIndex, roots, excluded }) });
+  } catch {
+    /* backend not ready */
+  }
+}

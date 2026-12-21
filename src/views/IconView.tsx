@@ -1,4 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { TagDots } from "../components/TagDots";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileIcon } from "../components/FileIcon";
 import type { FileItem } from "../state/listing";
@@ -59,6 +60,7 @@ const Cell = memo(function Cell({
       ) : (
         <div className="icell-label">
           <span>{displayName(item, showExtensions)}</span>
+          <TagDots path={item.path} />
         </div>
       )}
     </div>

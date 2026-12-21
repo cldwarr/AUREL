@@ -16,6 +16,8 @@ export interface SidebarLink {
   id: string;
   path: string;
   label?: string;
+  /** A pinned file (bookmark): clicking opens it instead of navigating. */
+  file?: boolean;
 }
 
 export interface SidebarSection {
@@ -61,6 +63,19 @@ export interface Settings {
   restoreSession: boolean;
   /** Use a running Everything (voidtools) for search and folder sizes. */
   useEverything: boolean;
+  /** Colour tags: lower-case path → tag ids, and the original spelling of each path. */
+  tags: Record<string, string[]>;
+  tagPaths: Record<string, string>;
+  /** Custom tag names (id → name). */
+  tagNames: Record<string, string>;
+  /** Remember opened files and visited folders for the Recent view. */
+  trackRecent: boolean;
+  /** AUREL's own name index (used when Everything is not running). */
+  useIndex: boolean;
+  /** Indexed folders; empty = the user profile. */
+  indexRoots: string[];
+  /** Folders left out of the index; null = the default (the user's Temp folder). */
+  indexExcluded: string[] | null;
 }
 
 const defaults: Settings = {
@@ -106,6 +121,13 @@ const defaults: Settings = {
   columnWidth: 240,
   restoreSession: true,
   useEverything: true,
+  useIndex: true,
+  tags: {},
+  tagPaths: {},
+  tagNames: {},
+  trackRecent: true,
+  indexRoots: [],
+  indexExcluded: null,
 };
 
 const KEY = "aurel.settings.v1";

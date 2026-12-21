@@ -757,3 +757,85 @@
   height: 100%;
   cursor: pointer;
 }
+
+/* ---------- duplicate finder ---------- */
+.dialog.duplicates {
+  width: 760px;
+  max-width: calc(100vw - 48px);
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  overflow: hidden;
+}
+.dialog.duplicates > p {
+  margin: 0 0 10px;
+}
+.dup-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--fs-md);
+}
+.dup-bar .field {
+  margin: 0;
+  width: auto;
+  padding: 3px 6px;
+}
+.dup-list {
+  position: relative;
+  margin-top: 12px;
+  height: min(420px, calc(100vh - 300px));
+  overflow-y: auto;
+  border-radius: var(--r-md);
+  background: var(--hover);
+  padding: 6px;
+}
+.dup-progress {
+  position: sticky;
+  top: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--press);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.dup-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+.dup-group + .dup-group {
+  margin-top: 8px;
+}
+.dup-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  font-weight: 600;
+  font-size: var(--fs-md);
+}
+.dup-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  cursor: default;
+}
+.dup-file:hover {
+  background: var(--hover);
+}
+.dup-file.on {
+  color: var(--danger, #ff453a);
+}
+.dup-file.on .truncate {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+.dup-status {
+  min-width: 0;
+}

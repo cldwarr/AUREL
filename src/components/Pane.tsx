@@ -1,13 +1,14 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { dateOptions, everythingSyntax, hasFilters, kindOptions, NO_FILTERS, sizeOptions, type SearchFilters } from "../lib/searchFilters";
+import { noteOpened } from "../lib/recent";
+import { dateOptions, hasFilters, kindOptions, NO_FILTERS, sizeOptions, type SearchFilters } from "../lib/searchFilters";
 import { ChevronDown, FolderOpen, Lock, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { refresh } from "../actions";
 import { api } from "../ipc/api";
 import { formatSize, plural } from "../lib/format";
-import { basename, displayName, inArchive, isVirtual, samePath, VIRTUAL, volumeOf } from "../lib/path";
+import { basename, displayName, inArchive, isItemList, isShellPath, isVirtual, samePath, VIRTUAL, volumeOf } from "../lib/path";
 import { useListing, type FileItem } from "../state/listing";
-import { useSearch, type SearchResult, type SearchScope } from "../state/search";
+import { everythingReady, useSearch, type SearchEngine, type SearchResult, type SearchScope } from "../state/search";
 import { useSelection, useTabSelection } from "../state/selection";
 import { useSettings } from "../state/settings";
 import { labelForPath, useSystem } from "../state/system";
@@ -104,28 +105,59 @@ function FilterChips({ pane, tab }: { pane: PaneId; tab: Tab }) {
   );
 }
 
+const ENGINE_LABEL = (): Record<SearchEngine, string> => ({
+  everything: t("Everything"),
+  index: t("AUREL index"),
+  windows: t("Windows Search"),
+  folder: t("Folder scan"),
+  content: t("Contents"),
+  none: "",
+});
+
 /** Shown under the toolbar while searching or filtering. */
-function SearchBar({ pane, tab, path, ready, scope, result, status, useEv }: { pane: PaneId; tab: Tab; path: string; ready: boolean; scope: SearchScope; result?: SearchResult; status: EverythingStatus | null; useEv: boolean }) {
+function SearchBar({ pane, tab, path, filterOnly, scope, result, status }: { pane: PaneId; tab: Tab; path: string; filterOnly: boolean; scope: SearchScope; result?: SearchResult; status: EverythingStatus | null }) {
   const setScope = (scope: SearchScope) => useWorkspace.getState().updateTab(pane, tab.id, { scope });
+  const setContents = (searchContents: boolean) => useWorkspace.getState().updateTab(pane, tab.id, { searchContents });
   const label = labelForPath(path) ?? (displayName(path) || basename(path) || path);
-  const close = () => useWorkspace.getState().updateTab(pane, tab.id, { query: "", filters: undefined, searchOpen: false });
+  const close = () => useWorkspace.getState().updateTab(pane, tab.id, { query: "", filters: undefined, searchOpen: false, searchContents: false });
+  const evReady = everythingReady(status);
+  const index = useSearch((s) => s.index);
   const closeBtn = (
     <button className="icon-btn small-btn" onClick={close} title={t("Close search (Esc)")} aria-label={t("Close search (Esc)")}>
       <X size={13} />
     </button>
   );
-  if (!ready)
+  if (filterOnly)
     return (
       <div className="search-bar">
         <span className="muted">{t("Filtering “{folder}”", { folder: label })}</span>
         <FilterChips pane={pane} tab={tab} />
         <span className="grow" />
-        <span className="muted small truncate">
-          {!useEv ? t("Everything search is turned off in Settings.") : status?.available ? t("Everything is still building its index…") : t("Run Everything to search all subfolders and drives instantly.")}
-        </span>
         {closeBtn}
       </div>
     );
+  const engine = result?.engine;
+  const contents = !!tab.searchContents;
+  let info = "";
+  if (result?.loading) info = contents ? t("Reading files…") : t("Searching…");
+  else if (result?.error) info = trError(result.error.message);
+  else if (engine === "none") info = t("Turn on the AUREL index or run Everything to search everywhere.");
+  else if (contents && tab.query.trim().length < 2) info = t("Type at least 2 characters");
+  else if (result) info = t("{n} found · {ms} ms", { n: result.total, ms: result.elapsedMs }) + (result.incomplete ? " · " + t("stopped early") : "");
+  const badgeTitle =
+    engine === "everything"
+      ? t("Results from Everything {version}. Everything syntax works: ext:pdf  size:>100mb  dm:thisweek  *.log", { version: status?.version ?? "" })
+      : engine === "index"
+        ? t("AUREL's own index: {n} items, updated live. Syntax: words, *.log, ext:pdf;docx, folder:, file:", { n: (index?.entries ?? 0).toLocaleString() })
+        : engine === "windows"
+          ? t("Results from the Windows Search index")
+          : engine === "folder"
+            ? t("This folder is not indexed: AUREL reads it now")
+            : engine === "content"
+              ? result?.windows
+                ? t("Text inside files: Windows Search plus files read by AUREL (text, code, Office documents)")
+                : t("Text inside files read by AUREL: text, code and Office documents up to 64 MB")
+              : "";
   return (
     <div className="search-bar">
       <div className="segmented text" role="radiogroup" aria-label={t("Search scope")}>
@@ -134,18 +166,26 @@ function SearchBar({ pane, tab, path, ready, scope, result, status, useEv }: { p
             “{label}”
           </button>
         )}
-        <button className={`seg${scope === "all" ? " on" : ""}`} onClick={() => setScope("all")} role="radio" aria-checked={scope === "all"} title={t("Every drive Everything indexes")}>
-          {t("All drives")}
+        <button className={`seg${scope === "all" ? " on" : ""}`} onClick={() => setScope("all")} role="radio" aria-checked={scope === "all"} title={evReady && !contents ? t("Every drive Everything indexes") : t("Every folder the AUREL index covers")}>
+          {evReady && !contents ? t("All drives") : t("Indexed folders")}
+        </button>
+      </div>
+      <div className="segmented text" role="radiogroup" aria-label={t("Search in")}>
+        <button className={`seg${!contents ? " on" : ""}`} onClick={() => setContents(false)} role="radio" aria-checked={!contents}>
+          {t("Names")}
+        </button>
+        <button className={`seg${contents ? " on" : ""}`} onClick={() => setContents(true)} role="radio" aria-checked={contents} title={t("Search the text inside files")}>
+          {t("Contents")}
         </button>
       </div>
       <FilterChips pane={pane} tab={tab} />
       <span className="grow" />
-      <span className="muted small tnum truncate">
-        {result?.loading ? t("Searching…") : result?.error ? trError(result.error.message) : result ? t("{n} found · {ms} ms", { n: result.total, ms: result.elapsedMs }) : ""}
-      </span>
-      <span className="ev-badge" title={t("Results from Everything {version}. Everything syntax works: ext:pdf  size:>100mb  dm:thisweek  *.log", { version: status?.version ?? "" })}>
-        {t("Everything")}
-      </span>
+      <span className="muted small tnum truncate">{info}</span>
+      {engine && engine !== "none" && (
+        <span className="ev-badge" title={badgeTitle}>
+          {ENGINE_LABEL()[engine]}
+        </span>
+      )}
       {closeBtn}
     </div>
   );
@@ -164,8 +204,14 @@ export function Pane({ pane }: { pane: PaneId }) {
   const scope: SearchScope = isVirtual(path) ? "all" : (tab.scope ?? "folder");
   const filters = tab.filters ?? NO_FILTERS;
   const filtered = hasFilters(filters);
-  const searching = evReady && (q.length > 0 || filtered);
-  const evQuery = [everythingSyntax(filters), q].filter(Boolean).join(" ");
+  // inside an archive there is nothing to search below: the listing is filtered instead
+  const filterOnly = inArchive(path);
+  // Recent and tags: real files from many folders
+  const list = isItemList(path);
+  // a device folder (MTP) through the shell: a normal list, without disk-only features
+  const shell = isShellPath(path);
+  const contents = !!tab.searchContents;
+  const searching = !filterOnly && (q.length > 0 || filtered);
   const search = useSearch((s) => (searching ? s.byTab[tab.id] : undefined));
   const items = useVisibleItems(tab.id, tab.sort, tab.query, searching ? (search?.items ?? NO_ITEMS) : undefined, filters);
   const sel = useTabSelection(tab.id);
@@ -188,11 +234,19 @@ export function Pane({ pane }: { pane: PaneId }) {
     lastPath.current = path;
   }, [tab.id, path]);
 
-  // search through Everything (debounced in the store)
+  // visited folders feed the Recent view
+  const noted = useRef("");
+  useEffect(() => {
+    if (!listing || listing.loading || listing.error || isVirtual(path) || inArchive(path) || samePath(noted.current, path)) return;
+    noted.current = path;
+    noteOpened(path, true);
+  }, [listing, path]);
+
+  // recursive search: Everything, the AUREL index, Windows Search or a folder walk (debounced in the store)
   useEffect(() => {
     if (!searching) return useSearch.getState().clear(tab.id);
-    useSearch.getState().run(tab.id, { query: evQuery, scope, dir: path, sort: tab.sort });
-  }, [searching, evQuery, scope, path, tab.id, tab.sort]);
+    useSearch.getState().run(tab.id, { query: q, filters, scope, dir: path, sort: tab.sort, contents });
+  }, [searching, q, filters, scope, path, tab.id, tab.sort, contents]);
 
   // folder sizes from Everything's index, refreshed after every (re)load of the folder
   const folderSizes = evReady && !!evStatus?.folderSizes;
@@ -253,7 +307,7 @@ export function Pane({ pane }: { pane: PaneId }) {
         content = <IconView {...props} />;
         break;
       case "list":
-        content = <DetailsView {...props} compact />;
+        content = <DetailsView {...props} compact searching={list} />;
         break;
       case "columns":
         content = <ColumnView {...props} version={listing?.version ?? 0} />;
@@ -262,13 +316,13 @@ export function Pane({ pane }: { pane: PaneId }) {
         content = <GalleryView {...props} />;
         break;
       default:
-        content = <DetailsView {...props} />;
+        content = <DetailsView {...props} searching={list} />;
     }
     if (!listing?.loading && items.length === 0 && tab.view !== "columns") {
       content = (
         <div className="empty-wrap">
           {content}
-          <div className="empty-overlay muted">{tab.query ? t("No items match “{query}”", { query: tab.query }) : filtered ? t("Nothing matches these filters") : total > 0 ? t("All items are hidden") : t("This folder is empty")}</div>
+          <div className="empty-overlay muted">{tab.query ? t("No items match “{query}”", { query: tab.query }) : filtered ? t("Nothing matches these filters") : total > 0 ? t("All items are hidden") : path === VIRTUAL.recent ? t("Files and folders you open appear here") : list ? t("No items have this tag") : t("This folder is empty")}</div>
         </div>
       );
     }
@@ -296,7 +350,7 @@ export function Pane({ pane }: { pane: PaneId }) {
     <section className={`pane${isActive ? " active" : ""}${dual ? " dual" : ""}`} onMouseDown={() => useWorkspace.getState().setActivePane(pane)}>
       <TabStrip pane={pane} />
       <Toolbar pane={pane} />
-      {(q || filtered || tab.searchOpen) && <SearchBar pane={pane} tab={tab} path={path} ready={evReady} scope={scope} result={search} status={evStatus} useEv={useEv} />}
+      {(q || filtered || tab.searchOpen) && <SearchBar pane={pane} tab={tab} path={path} filterOnly={filterOnly} scope={scope} result={search} status={evStatus} />}
       <div className="pane-body">
         {/* keyed by folder and view, so opening a folder or switching views fades the new content in;
             Columns keeps one instance, it animates its own columns */}
@@ -306,14 +360,14 @@ export function Pane({ pane }: { pane: PaneId }) {
         >
           {content}
         </div>
-        {showPreview && (!isVirtual(path) || searching) && (searching || (tab.view !== "columns" && tab.view !== "gallery")) && (
+        {showPreview && (!isVirtual(path) || searching || list || shell) && (searching || (tab.view !== "columns" && tab.view !== "gallery")) && (
           <aside className="preview-pane" style={{ width: previewWidth }}>
             <div className="preview-resize" onMouseDown={startPreviewResize} />
             <InfoPanel items={selectedItems} dirItem={dirItem} />
           </aside>
         )}
       </div>
-      {(!isVirtual(path) || searching) && (
+      {(!isVirtual(path) || searching || list || shell) && (
         <StatusBar items={items} total={total} selected={selectedItems} path={path} loading={searching ? !!search?.loading : !!listing?.loading} hiddenCount={hiddenCount} search={searching ? search : undefined} />
       )}
     </section>

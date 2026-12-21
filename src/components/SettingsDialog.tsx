@@ -8,7 +8,7 @@ import { ICON_MAX, ICON_MIN } from "../zoom";
 import { useSettings, type Palette, type ThemeChoice, type ViewMode } from "../state/settings";
 import { useSearch } from "../state/search";
 import { useSystem } from "../state/system";
-import { useUi } from "../state/ui";
+import { promptDialog, reportError, useUi } from "../state/ui";
 
 import { setLanguage, t as tr } from "../i18n";
 const PALETTES: [Palette, string][] = [
@@ -39,6 +39,105 @@ function EverythingSection() {
     <section>
       <h3>{tr("Search")}</h3>
       <Toggle checked={s.useEverything} onChange={(v) => s.set({ useEverything: v })} label={tr("Use Everything for search and folder sizes")} hint={state} />
+      <IndexSettings />
+    </section>
+  );
+}
+
+/** A list of folders with remove buttons and an "Add" prompt. */
+function FolderList({ title, folders, onChange }: { title: string; folders: string[]; onChange: (v: string[]) => void }) {
+  const add = async () => {
+    const value = await promptDialog({ title, value: "", placeholder: "C:\\Users\\…", confirmLabel: tr("Add") });
+    const p = value?.trim().replace(/[\\/]+$/, "");
+    if (!p) return;
+    try {
+      const r = await api.resolvePath(p);
+      if (!r.isDir) return;
+      if (!folders.some((x) => x.toLowerCase() === r.path.toLowerCase())) onChange([...folders, r.path]);
+    } catch (e) {
+      reportError(e);
+    }
+  };
+  return (
+    <div className="set-folders">
+      <div className="set-folders-head">
+        <span className="small">{title}</span>
+        <button className="link small" onClick={() => void add()}>
+          {tr("Add…")}
+        </button>
+      </div>
+      {folders.map((p) => (
+        <div key={p} className="set-folder">
+          <span className="truncate" title={p}>
+            {p}
+          </span>
+          <button className="icon-btn small-btn" aria-label={tr("Remove")} title={tr("Remove")} onClick={() => onChange(folders.filter((x) => x !== p))}>
+            <X size={12} />
+          </button>
+        </div>
+      ))}
+      {folders.length === 0 && <div className="muted small">{tr("None")}</div>}
+    </div>
+  );
+}
+
+/** AUREL's own name index (used when Everything is not running). */
+function IndexSettings() {
+  const s = useSettings();
+  const index = useSearch((x) => x.index);
+  const home = useSystem((x) => x.known.home);
+  useEffect(() => void useSearch.getState().refreshIndex(), []);
+  const roots = index?.roots ?? (s.indexRoots.length ? s.indexRoots : home ? [home] : []);
+  const excluded = index?.excluded ?? s.indexExcluded ?? [];
+  const line = !s.useIndex
+    ? tr("Off. Without Everything, searches read the folder on every search.")
+    : index?.state === "scanning"
+      ? tr("Indexing… {n} folders read", { n: (index.foldersScanned ?? 0).toLocaleString() })
+      : index
+        ? tr("{n} items indexed", { n: index.entries.toLocaleString() }) + (index.lastScanMs ? " · " + tr("last full scan {s} s", { s: (index.lastScanMs / 1000).toFixed(1) }) : "") + " · " + tr("kept up to date as files change")
+        : "";
+  return (
+    <>
+      <Toggle checked={s.useIndex} onChange={(v) => s.set({ useIndex: v })} label={tr("AUREL index (when Everything is not running)")} hint={line} />
+      {s.useIndex && (
+        <div className="set-row stack">
+          <FolderList title={tr("Indexed folders")} folders={roots} onChange={(v) => s.set({ indexRoots: v })} />
+          <FolderList title={tr("Excluded folders")} folders={excluded} onChange={(v) => s.set({ indexExcluded: v })} />
+          <div>
+            <button className="btn" disabled={index?.state === "scanning"} onClick={() => void api.indexRescan().then(() => useSearch.getState().refreshIndex())}>
+              {tr("Rebuild Index")}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Opt-in Windows integration: folders, drives and Win+E open in AUREL (per user, reversible). */
+function WindowsSection() {
+  const s = useSettings();
+  const [isDefault, setIsDefault] = useState<boolean | null>(null);
+  useEffect(() => {
+    void api.defaultManagerStatus().then(setIsDefault).catch(() => setIsDefault(false));
+  }, []);
+  const toggle = async (v: boolean) => {
+    try {
+      setIsDefault(await api.setDefaultManager(v, tr("Open in AUREL")));
+    } catch (e) {
+      reportError(e, tr("Windows integration"));
+    }
+  };
+  return (
+    <section>
+      <h3>{tr("Windows")}</h3>
+      <Toggle
+        checked={!!isDefault}
+        onChange={(v) => void toggle(v)}
+        label={tr("Open folders in AUREL instead of File Explorer")}
+        hint={tr("Folders, drives and Win+E open in AUREL. Only for your account; turning it off (or uninstalling AUREL) gives them back to File Explorer.")}
+      />
+      <Toggle checked={s.trackRecent} onChange={(v) => s.set({ trackRecent: v })} label={tr("Remember recently opened files and folders")} hint={tr("Shown under Recent in the sidebar.")} />
     </section>
   );
 }
@@ -296,6 +395,7 @@ export function SettingsDialog() {
             <ThumbCacheRow />
           </section>
           <EverythingSection />
+          <WindowsSection />
           <UpdatesSection />
           <div className="settings-foot">
             <button className="btn" onClick={() => s.reset()}>

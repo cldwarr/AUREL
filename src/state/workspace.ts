@@ -3,7 +3,8 @@ import type { SearchFilters } from "../lib/searchFilters";
 import { settings, type ViewMode } from "./settings";
 
 export type PaneId = "left" | "right";
-export type SortKey = "name" | "modified" | "kind" | "size" | "created";
+/** "opened": order of the Recent view (when the item was last opened). */
+export type SortKey = "name" | "modified" | "kind" | "size" | "created" | "opened";
 
 export interface SortSpec {
   key: SortKey;
@@ -21,6 +22,8 @@ export interface Tab {
   scope?: "folder" | "all";
   /** Kind / size / date filters of the search bar. */
   filters?: SearchFilters;
+  /** Search inside files instead of names. */
+  searchContents?: boolean;
   /** Search bar shown without a query (to use filters alone). */
   searchOpen?: boolean;
 }
@@ -122,7 +125,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
           return { ...t, history, query: "", filters: undefined, searchOpen: false };
         }
         const history = [...t.history.slice(0, t.index + 1), path].slice(-100);
-        return { ...t, history, index: history.length - 1, query: "", filters: undefined, searchOpen: false };
+        const sort = path === "::recent" ? { key: "opened" as const, dir: -1 as const } : t.sort.key === "opened" ? { key: "name" as const, dir: 1 as const } : t.sort;
+        return { ...t, history, index: history.length - 1, query: "", filters: undefined, searchOpen: false, sort };
       }),
     ),
   back: (pane) => set((s) => patchActiveTab(s, pane, (t) => (t.index > 0 ? { ...t, index: t.index - 1, query: "", filters: undefined, searchOpen: false } : t))),

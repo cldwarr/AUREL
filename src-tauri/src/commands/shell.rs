@@ -6,7 +6,7 @@ use aurel_win::{clipboard, places, recycle, shell, theme, HWND};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, Window};
 
-fn hwnd_of(window: &Window) -> Option<HWND> {
+pub(crate) fn hwnd_of(window: &Window) -> Option<HWND> {
     window.hwnd().ok().map(|h| aurel_win::hwnd_from_raw(h.0 as isize))
 }
 
@@ -83,7 +83,22 @@ pub async fn clipboard_text(app: AppHandle, text: String) -> FsResult<()> {
 
 #[tauri::command]
 pub async fn open_path(app: AppHandle, path: String) -> FsResult<()> {
-    on_shell(&app, move || shell::open(&PathBuf::from(path), None)).await
+    on_shell(&app, move || {
+        let p = PathBuf::from(path);
+        shell::open(&p, None)?;
+        // Explorer records opened files in Recent items (only kept when Windows tracks them)
+        if p.is_file() {
+            aurel_win::recent::add(&p);
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Files and folders Windows lists under Recent items, newest first.
+#[tauri::command]
+pub async fn recent_items(app: AppHandle, limit: usize) -> FsResult<Vec<aurel_win::recent::RecentItem>> {
+    on_shell(&app, move || Ok(aurel_win::recent::list(limit.clamp(1, 500)))).await
 }
 
 #[tauri::command]

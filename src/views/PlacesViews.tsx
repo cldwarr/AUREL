@@ -1,5 +1,5 @@
 import { useShallow } from "zustand/react/shallow";
-import { Disc3, HardDrive, RotateCcw, Server, Trash2, Usb } from "lucide-react";
+import { Disc3, HardDrive, Monitor, RotateCcw, Server, Smartphone, Trash2, Usb } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { navigate, openInNewWindow } from "../actions";
 import { FolderIcon, type FolderGlyph } from "../components/FileIcon";
@@ -11,7 +11,8 @@ import { knownLabel, useSystem } from "../state/system";
 import { confirmDialog, reportError, ui, useUi } from "../state/ui";
 import { useWorkspace, type PaneId } from "../state/workspace";
 import { iconUrl } from "../components/FileIcon";
-import { extOf } from "../lib/path";
+import { extOf, rememberShell, shellPath, VIRTUAL } from "../lib/path";
+import type { ShellItem } from "../ipc/types";
 
 import { t } from "../i18n";
 function DriveCard({ d, pane }: { d: Drive; pane: PaneId }) {
@@ -60,8 +61,25 @@ function DriveCard({ d, pane }: { d: Drive; pane: PaneId }) {
   );
 }
 
+/** A phone, camera or network computer: opens its shell folder. */
+function ShellCard({ item, pane, icon }: { item: ShellItem; pane: PaneId; icon: "device" | "computer" }) {
+  // network computers have a UNC name; everything else is browsed through the shell
+  const path = /^\\\\[^\\]+$/.test(item.id) ? item.id : shellPath(item.id);
+  const Icon = icon === "device" ? Smartphone : Monitor;
+  return (
+    <button className="drive-card" onClick={() => navigate(path, pane)} title={item.id}>
+      <Icon size={30} strokeWidth={1.4} className="drive-icon" />
+      <div className="drive-meta">
+        <div className="drive-name truncate">{item.name}</div>
+        <div className="muted drive-free">{icon === "device" ? t("Portable device") : item.id}</div>
+      </div>
+    </button>
+  );
+}
+
 export function ThisPCView({ pane }: { pane: PaneId }) {
   const drives = useSystem((s) => s.drives);
+  const devices = useSystem((s) => s.devices);
   const known = useSystem((s) => s.known);
   useEffect(() => void useSystem.getState().refreshDrives(), []);
   const folders = (["desktop", "downloads", "documents", "pictures", "music", "videos"] as const).filter((k) => known[k]);
@@ -81,6 +99,9 @@ export function ThisPCView({ pane }: { pane: PaneId }) {
         {drives.filter((d) => d.kind !== "network").map((d) => (
           <DriveCard key={d.path} d={d} pane={pane} />
         ))}
+        {devices.map((d) => (
+          <ShellCard key={d.id} item={d} pane={pane} icon="device" />
+        ))}
       </div>
       {drives.some((d) => d.kind === "network") && (
         <>
@@ -93,6 +114,51 @@ export function ThisPCView({ pane }: { pane: PaneId }) {
         </>
       )}
     </div>
+  );
+}
+
+/** Computers Windows discovered on the network (slow: loaded on demand, cached per session). */
+let computersCache: ShellItem[] | null = null;
+function NetworkComputers({ pane }: { pane: PaneId }) {
+  const [list, setList] = useState<ShellItem[] | null>(computersCache);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    try {
+      computersCache = await api.networkComputers();
+      for (const c of computersCache) if (!c.id.startsWith("\\\\")) rememberShell(shellPath(c.id), c.name, VIRTUAL.network);
+      setList(computersCache);
+    } catch (e) {
+      setError(String((e as { message?: string })?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (!computersCache) void load();
+  }, [load]);
+  return (
+    <>
+      <h2 className="places-title">
+        {t("Computers and devices")}{" "}
+        <button className="link small" disabled={busy} onClick={() => void load()}>
+          {busy ? t("Searching…") : t("Refresh")}
+        </button>
+      </h2>
+      {error ? (
+        <p className="muted">{error}</p>
+      ) : list && list.length > 0 ? (
+        <div className="drive-grid">
+          {list.map((c) => (
+            <ShellCard key={c.id} item={c} pane={pane} icon="computer" />
+          ))}
+        </div>
+      ) : (
+        !busy && <p className="muted">{t("No computers found. Network discovery may be turned off in Windows.")}</p>
+      )}
+    </>
   );
 }
 
@@ -127,6 +193,7 @@ export function NetworkView({ pane }: { pane: PaneId }) {
         </button>
       </div>
       <p className="muted small">{t("Enter a UNC path such as \\\\NAS\\Media. Windows credentials are used automatically.")}</p>
+      <NetworkComputers pane={pane} />
       <h2 className="places-title">{t("Mapped network drives")}</h2>
       {drives.length === 0 ? (
         <p className="muted">{t("No mapped network drives.")}</p>

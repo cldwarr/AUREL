@@ -176,3 +176,93 @@ export interface EverythingResults {
   total: number;
   items: EverythingItem[];
 }
+
+/* ---------- AUREL index / Windows Search / content search ---------- */
+
+export interface IndexStatus {
+  enabled: boolean;
+  state: "off" | "scanning" | "ready";
+  entries: number;
+  foldersScanned: number;
+  roots: string[];
+  excluded: string[];
+  lastScanMs: number;
+  scannedAt: number;
+}
+
+export interface IndexQuery {
+  text: string;
+  scope: string | null;
+  foldersOnly?: boolean;
+  filesOnly?: boolean;
+  exts?: string[];
+  minSize?: number;
+  maxSize?: number;
+  modifiedFrom?: number;
+  modifiedTo?: number;
+  maxResults: number;
+  sort: EverythingSort;
+}
+
+export interface IndexResults extends EverythingResults {
+  /** false: the folder is outside the indexed folders (nothing searched) */
+  covered: boolean;
+}
+
+export interface ContentResults extends EverythingResults {
+  sources: ("windows" | "aurel")[];
+  scanned: number;
+  incomplete: boolean;
+}
+
+export interface DupGroup {
+  size: number;
+  hash: string;
+  files: { path: string; modified: number }[];
+}
+
+export interface DupProgress {
+  phase: "scan" | "compare";
+  files: number;
+  hashed: number;
+  toHash: number;
+}
+
+export interface AclEntry {
+  account: string;
+  sid: string;
+  allow: boolean;
+  level: "full" | "modify" | "readExecute" | "read" | "write" | "special";
+  mask: number;
+  inherited: boolean;
+  scope: string;
+}
+
+export interface FileSecurity {
+  owner: string;
+  protected: boolean;
+  entries: AclEntry[];
+}
+
+export interface NtfsInfo {
+  streams: { name: string; size: number }[];
+  linkCount: number;
+  links: string[];
+}
+
+export interface ShellItem {
+  name: string;
+  id: string;
+  isFolder: boolean;
+  isFileSystem: boolean;
+  size: number;
+  modified: number;
+}
+
+export interface NetShare {
+  name: string;
+  path: string;
+  remark: string;
+  hidden: boolean;
+  isDisk: boolean;
+}

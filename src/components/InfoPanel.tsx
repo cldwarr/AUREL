@@ -8,6 +8,8 @@ import type { FileItem } from "../state/listing";
 import { everythingReady, useSearch } from "../state/search";
 import { reportError } from "../state/ui";
 import { Preview } from "./Preview";
+import { NtfsDetails } from "./NtfsDetails";
+import { inArchive, isVirtual } from "../lib/path";
 
 import { t } from "../i18n";
 /** Folder size: instant from Everything's index when available (or already known), otherwise
@@ -133,7 +135,7 @@ export function InfoPanel({ items, dirItem }: { items: FileItem[]; dirItem?: Fil
     item.attrs & (ATTR.OFFLINE | ATTR.RECALL_ON_DATA_ACCESS) && t("Online-only"),
   ].filter(Boolean);
   if (attrs.length) rows.push([t("Attributes"), attrs.join(", ")]);
-  if (!item.isDir && item.size < 4 * 1024 ** 3) rows.push(["SHA-256", <Hash path={item.path} />]);
+  if (!item.isDir && item.size < 4 * 1024 ** 3 && !isVirtual(item.path)) rows.push(["SHA-256", <Hash path={item.path} />]);
   return (
     <div className="info">
       <div className="info-preview">
@@ -148,7 +150,8 @@ export function InfoPanel({ items, dirItem }: { items: FileItem[]; dirItem?: Fil
           </div>
         ))}
       </dl>
-      <button className="btn subtle" onClick={() => properties(item.path)}>
+      {!isVirtual(item.path) && !inArchive(item.path) && <NtfsDetails item={item} />}
+      <button className="btn subtle" disabled={isVirtual(item.path)} onClick={() => properties(item.path)}>
         {t("Properties…")}
       </button>
     </div>

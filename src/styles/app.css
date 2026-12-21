@@ -1149,3 +1149,12 @@ body.resizing-col * {
     transform: translate(-50%, -50%) scale(0.94);
   }
 }
+
+/* settings: folder lists (search index) */
+.set-folders { display: flex; flex-direction: column; gap: 2px; }
+.set-folders-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
+.set-folder { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border-radius: var(--r-sm); background: var(--hover); }
+.set-folder .truncate { flex: 1; min-width: 0; }
+
+/* sidebar: colour tags */
+.sb-tag { width: 10px; height: 10px; border-radius: 50%; margin: 0 3px; }

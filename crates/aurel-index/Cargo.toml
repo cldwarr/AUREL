@@ -1,0 +1,17 @@
+[package]
+name = "aurel-index"
+description = "AUREL search engine: own file-name index (background scan, live updates, on-disk cache) and content search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aurel-fs.workspace = true
+serde.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+notify = "8"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+tempfile.workspace = true

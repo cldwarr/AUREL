@@ -8,7 +8,7 @@ import type { SortSpec } from "./workspace";
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 export function compareItems(a: FileItem, b: FileItem, sort: SortSpec, foldersFirst: boolean): number {
-  if (foldersFirst && a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+  if (foldersFirst && sort.key !== "opened" && a.isDir !== b.isDir) return a.isDir ? -1 : 1;
   let r = 0;
   switch (sort.key) {
     case "name":
@@ -22,6 +22,9 @@ export function compareItems(a: FileItem, b: FileItem, sort: SortSpec, foldersFi
       break;
     case "size":
       r = a.size - b.size;
+      break;
+    case "opened":
+      r = (a.opened ?? 0) - (b.opened ?? 0);
       break;
     case "kind":
       r = collator.compare(kindLabel(a.ext, a.isDir, a.link), kindLabel(b.ext, b.isDir, b.link));
@@ -81,6 +84,8 @@ export function filterAndSort(items: FileItem[], opts: { showHidden: boolean; sh
         return it.created;
       case "size":
         return it.size;
+      case "opened":
+        return it.opened ?? 0;
       case "kind":
         return kind!(it);
       default:
@@ -88,7 +93,7 @@ export function filterAndSort(items: FileItem[], opts: { showHidden: boolean; sh
     }
   };
   const dir = opts.sort.dir;
-  const keyed = out.map((it) => ({ it, f: opts.foldersFirst && it.isDir ? 0 : 1, p: primary(it), n: names.get(it)! }));
+  const keyed = out.map((it) => ({ it, f: opts.foldersFirst && opts.sort.key !== "opened" && it.isDir ? 0 : 1, p: primary(it), n: names.get(it)! }));
   keyed.sort((a, b) => a.f - b.f || ((a.p - b.p || a.n - b.n) * dir));
   return keyed.map((k) => k.it);
 }

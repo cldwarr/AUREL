@@ -1,9 +1,13 @@
-import { ChevronRight, HardDrive, Monitor, Network, Plus, Trash2, Usb, Disc3, Server } from "lucide-react";
+import { ChevronRight, Clock, HardDrive, Smartphone, Monitor, Network, Plus, Trash2, Usb, Disc3, Server } from "lucide-react";
 import { useState, type DragEvent, type ReactNode } from "react";
 import { dropOp, navigate, openInNewWindow, pinToSidebar, transfer, unpin } from "../actions";
 import { api } from "../ipc/api";
 import { formatSize } from "../lib/format";
-import { basename, isVirtual, samePath, VIRTUAL } from "../lib/path";
+import { basename, isShellPath, isVirtual, samePath, shellPath, tagPath, VIRTUAL } from "../lib/path";
+import { TAGS, tagName, toggleTag } from "../lib/tags";
+import { noteOpened } from "../lib/recent";
+import { FileIcon } from "./FileIcon";
+import { extOf } from "../lib/path";
 import { useSettings, type SidebarLink, type SidebarSection } from "../state/settings";
 import { folderGlyphOf, knownLabel, resolveLink, useSystem } from "../state/system";
 import { promptDialog, reportError, useUi, type MenuItem } from "../state/ui";
@@ -29,11 +33,14 @@ interface RowProps {
   onContext?: (e: React.MouseEvent) => void;
   draggableId?: string;
   onReorder?: (draggedId: string, before: boolean) => void;
+  /** a bookmarked file: opens instead of navigating */
+  file?: boolean;
 }
 
-function Row({ label, icon, path, active, trailing, onContext, draggableId, onReorder }: RowProps) {
+function Row({ label, icon, path, active, trailing, onContext, draggableId, onReorder, file }: RowProps) {
   const [drop, setDrop] = useState<"" | "into" | "before" | "after">("");
-  const acceptsFiles = !isVirtual(path) || path === VIRTUAL.recycle;
+  const tag = path.startsWith("::tag:") ? path.slice(6) : null;
+  const acceptsFiles = !file && (!isVirtual(path) || path === VIRTUAL.recycle || !!tag || isShellPath(path));
   const onDragOver = (e: DragEvent) => {
     const types = e.dataTransfer.types;
     if (types.includes("application/x-aurel-sidebar") && onReorder) {
@@ -60,13 +67,21 @@ function Row({ label, icon, path, active, trailing, onContext, draggableId, onRe
       api.recycle(data.paths).catch((err) => reportError(err, t("Delete")));
       return;
     }
+    // dropping on a tag tags the items
+    if (tag) return void toggleTag(data.paths.filter((p) => !useSettings.getState().tags[p.toLowerCase()]?.includes(tag)), tag);
     void transfer(dropOp(data.paths, path, e), data.paths, path);
   };
   return (
     <div
       data-drop-path={acceptsFiles ? path : undefined}
       className={`sb-row${active ? " active" : ""}${drop ? ` drop-${drop}` : ""}`}
-      onClick={(e) => (e.ctrlKey ? useWorkspace.getState().newTab(useWorkspace.getState().activePane, path) : navigate(path))}
+      onClick={(e) =>
+        file
+          ? (noteOpened(path, false), api.openPath(path).catch((err) => reportError(err, t("Couldn't open “{name}”", { name: label }))))
+          : e.ctrlKey
+            ? useWorkspace.getState().newTab(useWorkspace.getState().activePane, path)
+            : navigate(path)
+      }
       onAuxClick={(e) => e.button === 1 && useWorkspace.getState().newTab(useWorkspace.getState().activePane, path, { background: true })}
       onContextMenu={onContext}
       onDragOver={onDragOver}
@@ -119,6 +134,7 @@ export function Sidebar() {
   const sections = useSettings((s) => s.sections);
   const set = useSettings((s) => s.set);
   const drives = useSystem((s) => s.drives);
+  const devices = useSystem((s) => s.devices);
   const known = useSystem((s) => s.known);
   const binCount = useSystem((s) => s.binCount);
   const current = useCurrentPath();
@@ -195,7 +211,8 @@ export function Sidebar() {
         label={label}
         path={path}
         active={samePath(current, path)}
-        icon={<LinkIcon path={path} knownId={knownId} />}
+        icon={l.file ? <FileIcon item={{ name: basename(path), path, isDir: false, size: 0, modified: 0, created: 0, attrs: 0, link: 0, ext: extOf(basename(path)), hidden: false, system: false }} size={16} /> : <LinkIcon path={path} knownId={knownId} />}
+        file={l.file}
         onContext={linkMenu(l, sectionId)}
         draggableId={l.id}
         onReorder={onReorder}
@@ -242,6 +259,7 @@ export function Sidebar() {
           </div>
         ))}
         <Section id="locations" title={t("Locations")} onAdd={addSection}>
+          <Row label={t("Recent")} path={VIRTUAL.recent} active={current === VIRTUAL.recent} icon={<Clock size={16} />} />
           <Row label={t("This PC")} path={VIRTUAL.thisPC} active={current === VIRTUAL.thisPC} icon={<Monitor size={16} />} />
           {drives.map((d) => (
             <Row
@@ -266,6 +284,9 @@ export function Sidebar() {
               }}
             />
           ))}
+          {devices.map((d) => (
+            <Row key={d.id} label={d.name} path={shellPath(d.id)} active={current === shellPath(d.id)} icon={<Smartphone size={16} />} />
+          ))}
           <Row label={t("Network")} path={VIRTUAL.network} active={current === VIRTUAL.network} icon={<Network size={16} />} />
           <Row
             label={t("Recycle Bin")}
@@ -274,6 +295,37 @@ export function Sidebar() {
             icon={<Trash2 size={16} />}
             trailing={binCount > 0 ? <span className="sb-badge">{binCount > 999 ? "999+" : binCount}</span> : null}
           />
+        </Section>
+        <Section id="tags" title={t("Tags")}>
+          {TAGS.map((g) => (
+            <Row
+              key={g.id}
+              label={tagName(g.id)}
+              path={tagPath(g.id)}
+              active={current === tagPath(g.id)}
+              icon={<span className="sb-tag" style={{ background: g.color }} />}
+              onContext={(e) => {
+                e.preventDefault();
+                openMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  items: [
+                    { id: "open", label: t("Open"), run: () => navigate(tagPath(g.id)) },
+                    { id: "tab", label: t("Open in New Tab"), run: () => useWorkspace.getState().newTab(useWorkspace.getState().activePane, tagPath(g.id)) },
+                    { id: "s", label: "", separator: true },
+                    {
+                      id: "rename",
+                      label: t("Rename Tag…"),
+                      run: async () => {
+                        const name = await promptDialog({ title: t("Rename Tag"), value: tagName(g.id), confirmLabel: t("Rename") });
+                        if (name?.trim()) set({ tagNames: { ...useSettings.getState().tagNames, [g.id]: name.trim() } });
+                      },
+                    },
+                  ],
+                });
+              }}
+            />
+          ))}
         </Section>
       </div>
     </nav>

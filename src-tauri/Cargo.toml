@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 aurel-fs.workspace = true
 aurel-archive.workspace = true
+aurel-index.workspace = true
 aurel-transfer.workspace = true
 aurel-win.workspace = true
 serde.workspace = true
@@ -29,3 +30,4 @@ percent-encoding = "2"
 sha2 = "0.10"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"

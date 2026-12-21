@@ -1,9 +1,10 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../ipc/api";
 import { categoryOf, webPreviewable } from "../lib/filetypes";
 import type { FileItem } from "../state/listing";
 import { folderGlyphOf } from "../state/system";
+import { useUi } from "../state/ui";
 import { FileIcon, FolderIcon, previewUrl, useFolderColor } from "./FileIcon";
 
 const MAX_TEXT = 256 * 1024;
@@ -57,6 +58,103 @@ function FolderPreview({ path, size }: { path: string; size: number }) {
   );
 }
 
+/* ---------- native preview handlers (Office, mail, RTF, fonts, PDF …) ---------- */
+
+const handlerCache = new Map<string, Promise<string>>();
+/** Name of the Windows preview handler for the file type ("" = none), cached per extension. */
+function handlerFor(item: FileItem): Promise<string> {
+  const key = item.ext.toLowerCase();
+  let p = handlerCache.get(key);
+  if (!p) {
+    p = api.previewHandler(item.path).catch(() => "");
+    handlerCache.set(key, p);
+  }
+  return p;
+}
+
+/** Formats shown through their Windows preview handler even though they are text underneath. */
+const NATIVE_FIRST = new Set(["rtf", "eml", "msg", "ics", "vcf", "contact", "xps", "oxps", "doc", "docx", "docm", "xls", "xlsx", "xlsm", "ppt", "pptx", "pptm", "odt", "ods", "odp", "vsd", "vsdx", "pub", "one"]);
+
+/** Only one native preview per window: the most recent one owns the host window. */
+let owner = 0;
+
+function cssColor(name: string): number {
+  const probe = document.createElement("div");
+  probe.style.color = `var(${name})`;
+  document.body.appendChild(probe);
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(probe).color);
+  probe.remove();
+  return m ? (+m[1] << 16) | (+m[2] << 8) | +m[3] : 0xffffff;
+}
+
+/** A Windows preview handler drawing into a native window placed over this element. HTML overlays
+ *  (menus, dialogs, Quick Look) cannot be drawn above a native window, so it hides while they are open. */
+function NativePreview({ item, fallback, overlay }: { item: FileItem; fallback: ReactNode; overlay?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  const covered = useUi((s) => !!(s.menu || s.confirm || s.prompt || s.settingsOpen || s.batchRename || s.duplicates || s.transfersOpen || (!overlay && s.quickLook)));
+  useEffect(() => {
+    setFailed(false);
+  }, [item.path]);
+  useEffect(() => {
+    if (covered || failed) return;
+    const me = ++owner;
+    let raf = 0;
+    let last = "";
+    let shown = false;
+    const rect = () => {
+      const r = ref.current!.getBoundingClientRect();
+      const d = window.devicePixelRatio;
+      return { x: Math.round(r.left * d), y: Math.round(r.top * d), w: Math.round(r.width * d), h: Math.round(r.height * d) };
+    };
+    // follow layout changes and the opening animation of Quick Look
+    const tick = () => {
+      if (owner !== me || !ref.current) return;
+      const r = rect();
+      const k = `${r.x},${r.y},${r.w},${r.h}`;
+      if (k !== last && shown) void api.previewPlace(r);
+      last = k;
+      raf = requestAnimationFrame(tick);
+    };
+    const start = rect();
+    last = `${start.x},${start.y},${start.w},${start.h}`;
+    api
+      .previewShow(item.path, start, cssColor("--content"), cssColor("--text"))
+      .then(() => {
+        shown = true;
+        last = "";
+      })
+      .catch(() => owner === me && setFailed(true));
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (owner === me) {
+        owner = 0;
+        void api.previewHide();
+      }
+    };
+  }, [item.path, covered, failed]);
+  if (failed) return <>{fallback}</>;
+  return <div ref={ref} className="pv-native" />;
+}
+
+/** Uses the Windows preview handler when one is registered, the Shell thumbnail otherwise. */
+function HandlerPreview({ item, large, otherwise }: { item: FileItem; large?: boolean; otherwise?: ReactNode }) {
+  const [handler, setHandler] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setHandler(null);
+    void handlerFor(item).then((h) => alive && setHandler(h));
+    return () => {
+      alive = false;
+    };
+  }, [item.path, item.ext]);
+  const fallback = otherwise ?? <ShellPreview item={item} size={large ? 512 : 320} />;
+  if (handler === null) return <div className="pv-loading" />;
+  if (!handler) return fallback;
+  return <NativePreview item={item} fallback={fallback} overlay={large} />;
+}
+
 /** Renders the richest preview available for an item: native web formats, text, or the Shell thumbnail. */
 export function Preview({ item, large, autoplay }: { item: FileItem; large?: boolean; autoplay?: boolean }) {
   if (item.isDir) {
@@ -77,9 +175,12 @@ export function Preview({ item, large, autoplay }: { item: FileItem; large?: boo
         </div>
       );
     case "pdf":
-      return large ? <iframe key={item.path} className="pv-pdf" src={src} title={item.name} /> : <ShellPreview item={item} size={320} />;
+      return large ? <iframe key={item.path} className="pv-pdf" src={src} title={item.name} /> : <HandlerPreview item={item} />;
   }
   const cat = categoryOf(item.ext, false);
-  if (cat === "text" || cat === "code" || (cat === "other" && item.size < 2 * 1024 * 1024)) return <TextPreview item={item} large={large} />;
-  return <ShellPreview item={item} size={large ? 512 : 320} />;
+  const ext = item.ext.toLowerCase();
+  // markup formats whose raw text is not what the user wants to see
+  if ((cat === "text" || cat === "code") && !NATIVE_FIRST.has(ext)) return <TextPreview item={item} large={large} />;
+  if (cat === "other" && item.size < 2 * 1024 * 1024 && !NATIVE_FIRST.has(ext)) return <HandlerPreview item={item} large={large} otherwise={<TextPreview item={item} large={large} />} />;
+  return <HandlerPreview item={item} large={large} />;
 }

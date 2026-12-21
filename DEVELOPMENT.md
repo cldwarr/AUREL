@@ -69,8 +69,20 @@ Installers are signed; the app accepts only updates signed with the key whose pu
 | **Shortcuts** (`shell::read_link`) | `IShellLinkW` read without `Resolve` (no searching, no UI). A shortcut to a folder opens inside AUREL; others run through the shell with their arguments; missing targets are reported; "Open File Location" | app: a .lnk to a folder navigated there |
 | **Properties of several items** | `SHMultiFileProperties` with the shell data object (shared with drag-out) | built; opens a native window, not clicked through |
 | **Retry as administrator** (`shell::elevated`) | after "Access denied" (delete, recycle, rename, new folder, and per item in the copy / move error dialog) the operation is redone by Windows' copy engine (`IFileOperation` + `FOFX_REQUIREELEVATION`): Windows shows UAC, AUREL itself never runs elevated, conflicts go to Windows' own dialog (no silent overwrite), protected-folder policy still applies | app: New folder in `C:\Program Files` → error toast with "Retry as Administrator"; the UAC path itself was not run (it needs the user's consent) |
+| **Own search index** (`crates/aurel-index`) | names of every file under the indexed folders (default: the home folder minus `AppData\Local\Temp`) in a compact tree (string arenas, u32 ids); parallel scan; kept current by `notify` (500 ms debounce, one folder re-read per change); saved to `app cache\index\names.bin` (`AURIDX02`, corruption-checked, atomic). Query: words, quotes, `*`/`?` globs, `ext:a;b`, `folder:`, `file:`, size / date / kind filters, sorted before paths are built | 6 tests; app: 288k entries, full scan 0.5–0.6 s, loaded from cache at start; "aurel" in 66 ms, `*.lnk` 149 ms, kind=image 18,829 hits in 109 ms |
+| **Content search** (`aurel-index/src/content.rs`) | text inside files: UTF-8 / UTF-16 / Latin-1, docx / xlsx / pptx / odt / ods / odp (zip + XML text), binary types and files > 64 MB skipped, multithreaded, cancellable, 20 s limit; Windows Search answers first when the folder is in its index | tests (UTF-16, docx); app: "configureIndex" in `src` → 2 files in 8 ms; "the" in Documents via the index → 19 files |
+| **Windows Search** (`aurel-win/src/wsearch.rs`) | `ISearchManager` crawl-scope check + OLE DB SQL (`Search.CollatorDSO`, ADO late-bound) for names and `CONTAINS` text; `System.ItemUrl` → real path | ignored test: Start Menu answered in ~19 ms with existing paths (this machine indexes only the Start Menu) |
+| **Native preview handlers** (`aurel-win/src/preview.rs`) | the same `IPreviewHandler` COM objects Explorer uses (RTF, fonts, PDF, Office when installed …), hosted in a child window placed over the preview area and hidden while menus / dialogs cover it; colours follow the theme | app: RTF and TTF handlers loaded and placed (the handler runs in `prevhost.exe`); hidden under a menu |
+| **Duplicate finder** (`aurel-fs/src/dupes.rs`) | size → SHA-256 of the first 64 KB → full SHA-256; links and online-only cloud files skipped; dialog keeps the oldest / newest / shortest-path copy and recycles the rest (one copy per group always stays) | test (same size + same head but different tail is not a duplicate; same root twice); app: found the pair, recycled one copy, original kept |
+| **Recent items** (`aurel-win/src/recent.rs`) | Windows Recent folder (shortcuts resolved without UI) merged with AUREL's own list of opened files and visited folders; files opened from AUREL are added with `SHAddToRecentDocs` | app: order by time opened; Windows' list is empty here because `Start_TrackDocs=0` |
+| **NTFS details** (`aurel-win/src/ntfs.rs`) | owner + ACL (`GetNamedSecurityInfoW`, account names, Explorer's permission levels and inheritance scope); alternate data streams (`FindFirstStreamW`), "downloaded from the internet" mark with its source URL and **Unblock**; hard links (count, every name via `FindFirstFileNameW`, **Create Hard Link**, never replacing) | tests (streams, unblock, links, ACL levels); app: Zone.Identifier shown and removed, hard link created and listed |
+| **Network & devices** (`aurel-win/src/namespace.rs`) | `\\server` lists its shares (`NetShareEnum`); computers from the Network folder (12 s limit); shell-namespace folders as `::shell:<parsing name>` — phones / cameras (MTP) under This PC and in the sidebar: browse, open (temporary copy), copy / move in and out, delete, new folder through `IFileOperation` | tests (shell listing, IFileOperation copy, new folder, local shares); app: `\\localhost` shares, Libraries → Documents → a real folder with correct breadcrumbs. Not tested with a phone (none connected); network discovery is off here |
+| **Explorer integration** (`aurel-win/src/integration.rs`) | opt-in "Open folders in AUREL": an "Open in AUREL" verb on folders and drives made the default verb, plus Win+E, all under `HKCU\Software\Classes`; turning it off deletes exactly those keys; the uninstaller runs `aurel.exe --unregister-shell` (not during updates). One instance: a second `aurel.exe <path>` opens the path as a tab in the running window. Native menus follow the app theme (`SetPreferredAppMode`) | test (set → read back → unset leaves no keys) |
 
 ### UI (React, `src/`)
+- **Search bar:** scope (this folder / everywhere), Names / Contents, and a badge naming the engine that answered (Everything, AUREL index, Windows Search, folder scan). Settings → Search: index on/off, indexed and excluded folders, status, Rebuild.
+- **Tags:** seven colour tags (renamable), dots after names, a Tags section in the sidebar, a view per tag; tags follow renames.
+- **Favorites** can hold files as well as folders (a click opens the file).
 - Custom title bar, Windows caption buttons, Mica / Acrylic when Windows transparency is on, solid fallback.
 - Light / dark / system theme, accent colour (system accent or presets); verified both themes on screen.
 - Sidebar: favourites (known folders), drives with usage, Network, Recycle Bin with count; pin / unpin, reorder, custom sections, collapse.
@@ -137,16 +149,18 @@ Installers are signed; the app accepts only updates signed with the key whose pu
 
 ## Outstanding (in priority order)
 
-1. **Search without Everything** — still needed: Windows Search (`ISearchFolderItemFactory` / OLE DB)
-   integration, own USN-journal index for machines without Everything. Hidden / system files cannot be hidden in Everything results unless Everything indexes attributes
-   (off here); Everything 1.5's named-pipe IPC (SDK3) is not supported yet — 1.5 works only in 1.4-compatible mode.
-2. **Archives, next steps** — browsing 7z / TAR like folders (extract works), password-protected archives,
+1. **Verify by hand:** "Open folders in AUREL" on a real desktop (the dev environment redirects HKCU writes), MTP with a
+   real phone, Office preview handlers (not installed here), network computers with discovery on.
+2. **Search:** Everything 1.5's named-pipe IPC (SDK3); hidden / system files cannot be hidden in Everything results
+   unless Everything indexes attributes. The own index reads folders (no USN journal yet).
+3. **Archives, next steps** — browsing 7z / TAR like folders (extract works), password-protected archives,
    RAR (read-only, licence permitting), adding files to an existing ZIP.
-3. ACL / permissions view; ADS listing.
-4. MTP devices (phones/cameras) via the shell namespace.
-5. Productivity: tags, recent files / locations, duplicate finder.
-6. Release: code-signing certificate for the installer (SmartScreen), optional "open folders in AUREL" registration (opt-in and reversible; never replacing `explorer.exe` as the shell).
-7. More languages (a new dictionary file in `src/i18n`; English and Russian exist).
+4. Devices: drag & drop and the native context menu for MTP items; thumbnails from devices.
+5. Small items: pane sync, compare files in the conflict dialog.
+6. Architecture: plugins, crash reports, settings migration, UI tests, profiling.
+7. Release: code-signing certificate for the installer (SmartScreen). MSI has no uninstall hook for the Explorer
+   integration (use the NSIS installer, or turn it off in Settings before uninstalling).
+8. More languages (a new dictionary file in `src/i18n`; English and Russian exist).
 
 ## Known issues
 
@@ -161,7 +175,9 @@ Installers are signed; the app accepts only updates signed with the key whose pu
 - **Dev-mode slowness on 100k-item folders:** re-sorting takes ~0.5 s in the *dev* build, almost all of it React's
   dev-only prop-diff tracing (`addObjectDiffToProperties`). The release build re-sorts the same folder in 11–28 ms.
 - Inactive-pane / ancestor-column selection colour is low-contrast with some purple accents in dark mode.
-- Native context menus use the light Win32 style in dark mode (needs the undocumented `SetPreferredAppMode`).
+- Tags and recent items are stored by path: renames inside AUREL keep them, moves and outside renames lose them
+  (tags of missing items are dropped when a tag view is opened).
+- Device (MTP) folders show no icons or thumbnails from the device and cannot be dragged.
 - `npm install` warns that esbuild's postinstall was blocked by `allowScripts`; the build works regardless.
 
 ## Fixed during verification (2026-12-21)

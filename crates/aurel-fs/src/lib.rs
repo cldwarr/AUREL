@@ -4,6 +4,7 @@
 //! is unit-tested with `cargo test -p aurel-fs`.
 
 pub mod entry;
+pub mod dupes;
 pub mod enumerate;
 pub mod error;
 pub mod ops;

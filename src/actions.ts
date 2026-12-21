@@ -2,18 +2,20 @@
  * Every user-facing operation lives here so that keyboard shortcuts, menus, toolbar and
  * drag & drop all share one implementation.
  */
+import { noteOpened } from "./lib/recent";
+import { moveTags } from "./lib/tags";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
 import { api } from "./ipc/api";
 import type { FsError, OpKind } from "./ipc/types";
 import { plural } from "./lib/format";
-import { archiveOf, basename, inArchive, isArchiveName, isVirtual, isWithin, join, parent, samePath, stem, VIRTUAL, volumeOf } from "./lib/path";
+import { archiveOf, basename, inArchive, isArchiveName, isShellPath, isVirtual, isWithin, join, parent, samePath, shellId, stem, VIRTUAL, volumeOf } from "./lib/path";
 import { refreshPath, useListing, type FileItem } from "./state/listing";
 import { useSelection } from "./state/selection";
 import { setFolderColor, settings, useSettings, type ViewMode } from "./state/settings";
 import { resolveLink, sys } from "./state/system";
 import { startArchiveJob, startTransfer } from "./state/transfers";
-import { confirmDialog, reportError, ui } from "./state/ui";
+import { confirmDialog, promptDialog, reportError, ui } from "./state/ui";
 import { visibleOf } from "./state/view";
 import { activeTabOf, currentPath, ws, type PaneId, type SortKey } from "./state/workspace";
 
@@ -45,8 +47,50 @@ export function goUp(pane: PaneId = ws().activePane) {
   window.setTimeout(() => useSelection.getState().setMany(tab.id, [path]), 0);
 }
 
+/** Shell items copied with Ctrl+C (the Windows clipboard can't hold device items for AUREL). */
+let shellClip: { ids: string[]; cut: boolean } | null = null;
+const toShell = (p: string) => shellId(p);
+
+/** "Copy to Folder…": asks for a destination (Downloads by default). Used for device items. */
+export async function copyToFolder(items: FileItem[]) {
+  const downloads = sys().known.downloads ?? "";
+  const dest = await promptDialog({ title: t("Copy to Folder"), value: downloads, confirmLabel: t("Copy") });
+  if (!dest?.trim()) return;
+  try {
+    const r = await api.resolvePath(dest.trim());
+    await transfer("copy", items.map((i) => i.path), r.path);
+  } catch (e) {
+    reportError(e, t("Copy"));
+  }
+}
+
+/** Copy or move through the shell: to, from or between devices (MTP). */
+async function shellTransfer(sources: string[], dest: string, move: boolean) {
+  try {
+    await api.shellTransfer(sources.map(toShell), toShell(dest), move);
+    refreshPath(dest);
+    if (move) for (const d of new Set(sources.map((x) => parent(x)).filter(Boolean) as string[])) refreshPath(d);
+  } catch (e) {
+    reportError(e, move ? t("Move") : t("Copy"));
+  }
+}
+
 export function openItem(item: FileItem, opts?: { newTab?: boolean; pane?: PaneId }) {
   const pane = opts?.pane ?? ws().activePane;
+  if (isShellPath(item.path)) {
+    if (item.isDir) {
+      if (opts?.newTab) ws().newTab(pane, item.path, { background: true });
+      else ws().navigate(pane, item.path);
+      return;
+    }
+    // device files open from a temporary copy
+    ui().toast(t("Copying “{name}” from the device…", { name: item.name }));
+    api
+      .shellOpenCopy(shellId(item.path))
+      .then((local) => api.openPath(local))
+      .catch((e) => reportError(e, t("Couldn't open “{name}”", { name: item.name })));
+    return;
+  }
   const browseZip = item.ext === "zip" && !archiveOf(item.path) && settings().openZipAsFolder;
   if (item.isDir || browseZip) {
     if (opts?.newTab) ws().newTab(pane, item.path, { background: true });
@@ -80,6 +124,7 @@ export function openItem(item: FileItem, opts?: { newTab?: boolean; pane?: PaneI
     api.openPath(item.path).catch((e) => reportError(e, t("Couldn't open")));
     return;
   }
+  noteOpened(item.path, false);
   api.openPath(item.path).catch((e) => reportError(e, t("Couldn't open “{name}”", { name: item.name })));
 }
 
@@ -118,6 +163,15 @@ export async function copySelection(cut: boolean) {
   const { selected, path } = ctx();
   if (!selected.length) return;
   const paths = selected.map((i) => i.path);
+  if (paths.some(isShellPath)) {
+    shellClip = { ids: paths.map(toShell), cut };
+    archiveClip = null;
+    useClip.setState({ paths: new Set(cut ? paths : []), cut });
+    await api.clipboardText(selected.map((i) => i.name).join("\r\n")).catch(() => undefined);
+    ui().toast(t("Copied {items}", { items: plural(paths.length, "item") }));
+    return;
+  }
+  shellClip = null;
   if (inArchive(path)) {
     if (cut) return readOnlyToast();
     const text = paths.join("\r\n");
@@ -155,10 +209,22 @@ export async function copyPaths(paths?: string[]) {
 export async function paste(dest?: string) {
   const { path, pane } = ctx();
   const target = dest ?? path;
-  if (isVirtual(target)) return;
+  if (isVirtual(target) && !isShellPath(target)) return;
   if (inArchive(target)) return readOnlyToast();
   try {
     const clip = await api.clipboardGet();
+    // device items copied in AUREL (the clipboard then only holds their names)
+    if (shellClip && (!clip || clip.paths.length === 0)) {
+      const c = shellClip;
+      if (c.cut) shellClip = null;
+      await shellTransfer(c.ids, target, c.cut);
+      return;
+    }
+    if (isShellPath(target)) {
+      if (!clip || clip.paths.length === 0) return void ui().toast(t("Nothing to paste"));
+      await shellTransfer(clip.paths, target, clip.cut);
+      return;
+    }
     if ((!clip || clip.paths.length === 0) && archiveClip) {
       await transfer("copy", archiveClip.paths, target, pane);
       return;
@@ -181,6 +247,7 @@ export async function paste(dest?: string) {
 /** Starts a copy/move and selects the results in the destination when it's visible. */
 export async function transfer(op: OpKind, sources: string[], dest: string, selectInPane?: PaneId) {
   if (inArchive(dest)) return readOnlyToast();
+  if (isShellPath(dest) || sources.some(isShellPath)) return shellTransfer(sources, dest, op === "move");
   // out of a browsed ZIP: always a copy (the archive stays untouched)
   const fromZip = sources.filter((s) => archiveOf(s));
   if (fromZip.length) {
@@ -236,6 +303,16 @@ export async function deleteSelection(permanent: boolean, items?: FileItem[]) {
   const list = items ?? ctx().selected;
   if (!list.length) return;
   if (list.some((i) => archiveOf(i.path))) return readOnlyToast();
+  if (list.some((i) => isShellPath(i.path))) {
+    // the shell asks for confirmation itself (devices have no Recycle Bin)
+    try {
+      if (await api.shellDelete(list.map((i) => toShell(i.path)))) ui().toast(t("Deleted {items}", { items: plural(list.length, "item") }), "success");
+    } catch (e) {
+      reportError(e, t("Delete"));
+    }
+    for (const d of new Set(list.map((i) => parent(i.path)).filter(Boolean) as string[])) refreshPath(d);
+    return;
+  }
   const paths = list.map((i) => i.path);
   const what = list.length === 1 ? `“${list[0].name}”` : plural(list.length, "item");
   try {
@@ -324,6 +401,17 @@ async function reloadAndSelect(tabId: string, dir: string, created: string, rena
 
 export async function newFolder() {
   const { path, tab } = ctx();
+  if (isShellPath(path)) {
+    const name = await promptDialog({ title: t("New folder"), value: t("New folder"), confirmLabel: t("Create") });
+    if (!name?.trim()) return;
+    try {
+      await api.shellNewFolder(shellId(path), name.trim());
+      refreshPath(path);
+    } catch (e) {
+      reportError(e, t("New folder"));
+    }
+    return;
+  }
   if (isVirtual(path)) return;
   if (inArchive(path)) return readOnlyToast();
   try {
@@ -367,6 +455,7 @@ export async function commitRename(tabId: string, item: FileItem, newName: strin
       setFolderColor([item.path], null);
       setFolderColor([renamed], color);
     }
+    moveTags(item.path, renamed);
     await useListing.getState().load(tabId, dir, { soft: true });
     useSelection.getState().setMany(tabId, [renamed]);
   } catch (e) {
@@ -500,13 +589,13 @@ export function toggleQuickLook() {
 
 /* ---------------- sidebar ---------------- */
 
-export function pinToSidebar(path: string) {
+export function pinToSidebar(path: string, file = false) {
   const s = useSettings.getState();
   if (s.favorites.some((f) => resolveLink(f.path)?.toLowerCase() === path.toLowerCase())) {
     ui().toast(t("Already in Favorites"));
     return;
   }
-  s.set({ favorites: [...s.favorites, { id: `pin:${Date.now()}`, path, label: basename(path) }] });
+  s.set({ favorites: [...s.favorites, { id: `pin:${Date.now()}`, path, label: basename(path), ...(file ? { file: true } : {}) }] });
   ui().toast(t("Added “{name}” to Favorites", { name: basename(path) }), "success");
 }
 

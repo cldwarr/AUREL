@@ -33,4 +33,8 @@ pub struct AppState {
     pub jobs: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     pub watchers: crate::watch::Watchers,
     pub window_seq: AtomicU64,
+    /// AUREL's own search index.
+    pub index: aurel_index::Index,
+    /// Windows Search queries (an STA thread of their own, so a slow query never blocks the shell pool).
+    pub shell_search: Arc<StaPool>,
 }

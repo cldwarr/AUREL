@@ -1,11 +1,14 @@
 import { create } from "zustand";
 import { api } from "../ipc/api";
-import type { Drive, KnownFolder, SystemAppearance } from "../ipc/types";
+import type { Drive, KnownFolder, ShellItem, SystemAppearance } from "../ipc/types";
+import { rememberShell, shellPath, VIRTUAL } from "../lib/path";
 
 import { t } from "../i18n";
 interface SystemStore {
   known: Partial<Record<KnownFolder["id"], string>>;
   drives: Drive[];
+  /** Phones and cameras (MTP) under This PC. */
+  devices: ShellItem[];
   appearance: SystemAppearance | null;
   binCount: number;
   refreshDrives: () => Promise<void>;
@@ -16,11 +19,15 @@ interface SystemStore {
 export const useSystem = create<SystemStore>((set, get) => ({
   known: {},
   drives: [],
+  devices: [],
   appearance: null,
   binCount: 0,
   async refreshDrives() {
     try {
       set({ drives: await api.drives() });
+      const devices = await api.shellDevices().catch(() => []);
+      for (const d of devices) rememberShell(shellPath(d.id), d.name, VIRTUAL.thisPC);
+      set({ devices });
     } catch (e) {
       console.error(e);
     }

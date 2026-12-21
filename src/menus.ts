@@ -1,7 +1,11 @@
+import { ui } from "./state/ui";
+import { TAGS, tagName, tagsOf, toggleTag } from "./lib/tags";
+import { createHardLink } from "./components/NtfsDetails";
 import {
   canExtract,
   compressSelection,
   copyPaths,
+  copyToFolder,
   extractArchive,
   extractSelectionHere,
   openLinkLocation,
@@ -24,7 +28,7 @@ import {
   toggleQuickLook,
 } from "./actions";
 import { api } from "./ipc/api";
-import { archiveOf, basename, inArchive, isVirtual, parent } from "./lib/path";
+import { archiveOf, basename, inArchive, isShellPath, isVirtual, parent } from "./lib/path";
 import type { FileItem } from "./state/listing";
 import { folderPalette } from "./lib/folderColors";
 import { setFolderColor, useSettings } from "./state/settings";
@@ -84,6 +88,7 @@ function archiveItemMenu(pane: PaneId, item: FileItem, selection: FileItem[]): M
 
 export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x: number, y: number): MenuItem[] {
   if (archiveOf(item.path)) return archiveItemMenu(pane, item, selection);
+  if (isShellPath(item.path)) return shellItemMenu(pane, item, selection);
   const many = selection.length > 1;
   const items: MenuItem[] = [];
   if (item.isDir) {
@@ -122,7 +127,16 @@ export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x:
     { id: "recycle", label: t("Move to Recycle Bin"), shortcut: "Del", run: () => deleteSelection(false) },
     { id: "delete", label: t("Delete Permanently"), shortcut: "Shift+Del", danger: true, run: () => deleteSelection(true) },
   );
-  if (item.isDir && !many) items.push(sep("s3"), { id: "pin", label: t("Add to Favorites"), run: () => pinToSidebar(item.path) });
+  if (!many) items.push(sep("s3"), { id: "pin", label: t("Add to Favorites"), run: () => pinToSidebar(item.path, !item.isDir) });
+  {
+    const tagged = (id: string) => selection.every((i) => tagsOf(i.path).includes(id));
+    items.push({
+      id: "tags",
+      label: t("Tags"),
+      swatches: TAGS.map((g) => ({ value: g.id, color: g.color, label: tagName(g.id), selected: tagged(g.id) })),
+      onSwatch: (v) => v && toggleTag(selection.map((i) => i.path), v),
+    });
+  }
   const folders = selection.filter((i) => i.isDir);
   if (item.isDir && folders.length) {
     const colors = useSettings.getState().folderColors;
@@ -139,10 +153,28 @@ export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x:
     });
   }
   items.push({ id: "zip", label: t("Compress to ZIP"), run: () => void compressSelection(selection, pane) });
+  if (!many && !item.isDir && !item.link) items.push({ id: "hardlink", label: t("Create Hard Link…"), run: () => void createHardLink(item) });
+  if (folders.length) items.push({ id: "dupes", label: t("Find Duplicates…"), run: () => ui().set({ duplicates: folders.map((f) => f.path) }) });
   items.push(
     sep("s4"),
     { id: "props", label: many ? t("Properties of {items}", { items: plural(selection.length, "item") }) : t("Properties"), shortcut: "Alt+Enter", run: () => properties(item.path) },
     { id: "more", label: t("Show More Options"), shortcut: "Shift+F10", run: () => void nativeMenu(pane, selection, x, y) },
+  );
+  return items;
+}
+
+/** Items on a device (MTP): what the shell can do with them. */
+function shellItemMenu(pane: PaneId, item: FileItem, selection: FileItem[]): MenuItem[] {
+  const many = selection.length > 1;
+  const items: MenuItem[] = [{ id: "open", label: t("Open"), shortcut: "Enter", disabled: many && !item.isDir, run: () => openItem(item) }];
+  if (item.isDir) items.push({ id: "tab", label: t("Open in New Tab"), run: () => selection.filter((i) => i.isDir).forEach((i) => ws().newTab(pane, i.path, { background: true })) });
+  items.push(
+    sep("s1"),
+    { id: "copy", label: t("Copy"), shortcut: "Ctrl+C", run: () => copySelection(false) },
+    { id: "cut", label: t("Cut"), shortcut: "Ctrl+X", run: () => copySelection(true) },
+    { id: "copyto", label: t("Copy to Folder…"), run: () => void copyToFolder(selection) },
+    sep("s2"),
+    { id: "delete", label: t("Delete"), shortcut: "Del", danger: true, run: () => deleteSelection(true, selection) },
   );
   return items;
 }
@@ -152,6 +184,8 @@ export function backgroundMenu(pane: PaneId, x: number, y: number): MenuItem[] {
   const s = useSettings.getState();
   const zip = inArchive(path);
   const virtual = isVirtual(path) || zip;
+  // device folders (MTP) accept new folders and pasted files through the shell
+  const shell = isShellPath(path);
   const viewItem = (id: "icons" | "list" | "details" | "columns" | "gallery", label: string): MenuItem => ({
     id: `v-${id}`,
     label,
@@ -174,10 +208,10 @@ export function backgroundMenu(pane: PaneId, x: number, y: number): MenuItem[] {
     : [];
   return [
     ...archiveItems,
-    { id: "nf", label: t("New Folder"), shortcut: "Ctrl+Shift+N", disabled: virtual, run: () => newFolder() },
+    { id: "nf", label: t("New Folder"), shortcut: "Ctrl+Shift+N", disabled: virtual && !shell, run: () => newFolder() },
     { id: "nt", label: t("New Text Document"), disabled: virtual, run: () => newTextFile() },
     sep("a"),
-    { id: "paste", label: t("Paste"), shortcut: "Ctrl+V", disabled: virtual, run: () => paste() },
+    { id: "paste", label: t("Paste"), shortcut: "Ctrl+V", disabled: virtual && !shell, run: () => paste() },
     sep("b"),
     {
       id: "view",
@@ -202,6 +236,7 @@ export function backgroundMenu(pane: PaneId, x: number, y: number): MenuItem[] {
     sep("c"),
     { id: "path", label: t("Copy Path"), disabled: virtual, run: () => copyPaths([path]) },
     { id: "pin", label: t("Add to Favorites"), disabled: virtual, run: () => pinToSidebar(path) },
+    { id: "dupes", label: t("Find Duplicates in This Folder…"), disabled: virtual, run: () => ui().set({ duplicates: [path] }) },
     { id: "win", label: t("Open in New Window"), run: () => openInNewWindow(path) },
     { id: "explorer", label: t("Open in File Explorer"), disabled: virtual, run: () => api.openInExplorer(path).catch((e) => reportError(e)) },
     sep("d"),

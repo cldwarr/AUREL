@@ -6,9 +6,12 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Columns2, PanelLeft, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./ipc/api";
+import { reportError } from "./state/ui";
+import { parent } from "./lib/path";
 import { ContextMenu } from "./components/ContextMenu";
 import { IconDefs } from "./components/FileIcon";
 import { BatchRenameDialog } from "./components/BatchRenameDialog";
+import { DuplicatesDialog } from "./components/DuplicatesDialog";
 import { ConfirmDialog, PromptDialog, Toasts, TransferQuestions } from "./components/Dialogs";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Pane } from "./components/Pane";
@@ -18,7 +21,7 @@ import { Sidebar } from "./components/Sidebar";
 import { TransfersIndicator } from "./components/Transfers";
 import { WindowControls } from "./components/WindowControls";
 import { refreshPath, useListing } from "./state/listing";
-import { useSearch } from "./state/search";
+import { configureIndex, useSearch } from "./state/search";
 import { useSettings } from "./state/settings";
 import { useSystem } from "./state/system";
 import { listenTransfers } from "./state/transfers";
@@ -48,6 +51,24 @@ function useAppearance() {
     return () => mq.removeEventListener("change", on);
   }, []);
   const dark = theme === "dark" || (theme === "system" && systemDark);
+  // paths from the command line, and from later launches (single instance)
+  useEffect(() => {
+    const open = (paths: string[]) => {
+      for (const p of paths) {
+        const ws = useWorkspace.getState();
+        api
+          .stat(p)
+          .then((e) => {
+            const dir = e.d ? p : parent(p);
+            if (dir) ws.newTab(ws.activePane, dir);
+          })
+          .catch((err) => reportError(err));
+      }
+    };
+    void api.startupPaths().then(open).catch(() => undefined);
+    const off = listen<string[]>("open-paths", (e) => open(e.payload));
+    return () => void off.then((f) => f());
+  }, []);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? "dark" : "light";
@@ -55,6 +76,8 @@ function useAppearance() {
     const color = accent === "system" ? (appearance?.accent ?? "#0a84ff") : accent;
     root.style.setProperty("--accent-rgb", hexToRgb(color));
     void getCurrentWindow().setTheme(theme === "system" ? null : theme);
+    // native (shell) context menus follow the app theme
+    void api.setMenuTheme(dark ? "dark" : "light").catch(() => undefined);
   }, [dark, glass, accent, appearance, theme]);
   useEffect(() => {
     const root = document.documentElement;
@@ -105,6 +128,19 @@ export default function App() {
       window.removeEventListener("focus", onFocus);
     };
   }, []);
+
+  // AUREL's own index: configured from the settings, status polled while it scans
+  const home = useSystem((s) => s.known.home);
+  const useIndex = useSettings((s) => s.useIndex);
+  const indexRoots = useSettings((s) => s.indexRoots);
+  const indexExcluded = useSettings((s) => s.indexExcluded);
+  useEffect(() => void configureIndex(home), [home, useIndex, indexRoots, indexExcluded]);
+  const indexState = useSearch((s) => s.index?.state);
+  useEffect(() => {
+    const ms = indexState === "scanning" ? 1500 : 30_000;
+    const id = window.setInterval(() => void useSearch.getState().refreshIndex(), ms);
+    return () => window.clearInterval(id);
+  }, [indexState]);
 
   // free listings of closed tabs
   const tabIds = useWorkspace((s) => [...s.panes.left.tabs, ...s.panes.right.tabs].map((t) => t.id).join(","));
@@ -188,6 +224,7 @@ export default function App() {
       <QuickLook />
       <ConfirmDialog />
       <BatchRenameDialog />
+      <DuplicatesDialog />
       <PromptDialog />
       <TransferQuestions />
       <SettingsDialog />

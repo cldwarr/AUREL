@@ -1,5 +1,8 @@
 pub mod archive;
 pub mod fs;
+pub mod namespace;
+pub mod ntfs;
+pub mod preview;
 pub mod search;
 pub mod shell;
 pub mod transfer;

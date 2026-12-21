@@ -1,4 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { TagDots } from "../components/TagDots";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { setSort } from "../actions";
@@ -101,6 +102,7 @@ const Row = memo(function Row({ item, columns, selected, focused, renaming, tabI
           <div key="name" className="cell name" style={{ width: c.width }}>
             <FileIcon item={item} size={iconSize} />
             {renaming ? <RenameField tabId={tabId} item={item} /> : <span className="truncate">{displayName(item, showExtensions)}</span>}
+            {!renaming && <TagDots path={item.path} />}
           </div>
         ) : (
           <div key={c.id} className={`cell ${c.id} truncate`} style={{ width: c.width }} title={c.id === "location" ? item.location : undefined}>

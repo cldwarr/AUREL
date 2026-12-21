@@ -194,7 +194,7 @@ pub fn needs_confirmation(paths: Vec<String>) -> bool {
     paths.iter().any(|p| aurel_fs::policy::needs_confirmation(Path::new(p)))
 }
 
-fn register_job(state: &State<'_, AppState>, job: u64) -> Arc<AtomicBool> {
+pub(crate) fn register_job(state: &State<'_, AppState>, job: u64) -> Arc<AtomicBool> {
     let flag = Arc::new(AtomicBool::new(false));
     state.jobs.lock().insert(job, flag.clone());
     flag
@@ -217,6 +217,31 @@ pub async fn folder_size(app: AppHandle, state: State<'_, AppState>, path: Strin
 pub async fn hash_file(state: State<'_, AppState>, path: String, job: u64) -> FsResult<String> {
     let flag = register_job(&state, job);
     let res = blocking(move || ops::hash_sha256(Path::new(&path), &flag)).await;
+    state.jobs.lock().remove(&job);
+    res
+}
+
+/// Metadata of many paths at once (None for items that no longer exist).
+#[tauri::command]
+pub async fn stat_many(paths: Vec<String>) -> FsResult<Vec<Option<Entry>>> {
+    blocking(move || Ok(paths.iter().map(|p| ops::stat(Path::new(p)).ok()).collect())).await
+}
+
+/// Groups of identical files below the given folders. Progress arrives as `dup-progress` events.
+#[tauri::command]
+pub async fn find_duplicates(app: AppHandle, state: State<'_, AppState>, roots: Vec<String>, min_size: u64, job: u64) -> FsResult<Vec<aurel_fs::dupes::DupGroup>> {
+    let flag = register_job(&state, job);
+    let res = blocking(move || {
+        let roots: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+        let mut last = Instant::now();
+        aurel_fs::dupes::find_duplicates(&roots, min_size, &flag, |p| {
+            if last.elapsed().as_millis() > 120 {
+                last = Instant::now();
+                let _ = app.emit("dup-progress", serde_json::json!({ "job": job, "progress": p }));
+            }
+        })
+    })
+    .await;
     state.jobs.lock().remove(&job);
     res
 }
