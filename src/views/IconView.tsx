@@ -1,10 +1,9 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FileIcon, type FolderGlyph } from "../components/FileIcon";
+import { FileIcon } from "../components/FileIcon";
 import type { FileItem } from "../state/listing";
 import { useTabSelection } from "../state/selection";
 import { useSettings } from "../state/settings";
-import { knownIdOf } from "../state/system";
 import { useUi } from "../state/ui";
 import { displayName } from "../state/view";
 import type { PaneId, Tab } from "../state/workspace";
@@ -36,7 +35,6 @@ const Cell = memo(function Cell({
   h: ReturnType<typeof useItemHandlers>;
 }) {
   const cut = useIsCut(item.path);
-  const glyph = item.isDir ? (knownIdOf(item.path) as FolderGlyph) : undefined;
   return (
     <div
       data-path={item.path}
@@ -54,7 +52,7 @@ const Cell = memo(function Cell({
       title={item.name}
     >
       <div className="icell-art" style={{ height: size, width: size }}>
-        <FileIcon item={item} size={size} thumbnail glyph={glyph} />
+        <FileIcon item={item} size={size} thumbnail />
       </div>
       {renaming ? (
         <RenameField tabId={tabId} item={item} multiline />

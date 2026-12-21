@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { dropOp, transfer } from "./actions";
 import { plural, t } from "./i18n";
 import { api } from "./ipc/api";
-import { basename, isVirtual, parent, samePath, VIRTUAL } from "./lib/path";
+import { archiveOf, basename, inArchive, isVirtual, parent, samePath, VIRTUAL } from "./lib/path";
 import { refreshPath, type FileItem } from "./state/listing";
 import { labelForPath } from "./state/system";
 import { reportError } from "./state/ui";
@@ -53,7 +53,9 @@ export function dropTargetAt(x: number, y: number, dragged: string[] = source?.p
   const paneEl = el.closest("[data-pane]") as HTMLElement | null;
   const pane: PaneId = paneEl?.dataset.pane === "right" ? "right" : paneEl?.dataset.pane === "left" ? "left" : ws().activePane;
   const explicit = el.closest("[data-drop-path]") as HTMLElement | null;
-  const accepts = (p: string) => (!isVirtual(p) || p === VIRTUAL.recycle) && !dragged.some((d) => samePath(d, p));
+  const fromZip = dragged.some((d) => archiveOf(d));
+  const accepts = (p: string) =>
+    (!isVirtual(p) || (p === VIRTUAL.recycle && !fromZip)) && !inArchive(p) && !dragged.some((d) => samePath(d, p));
   if (explicit?.dataset.dropPath && accepts(explicit.dataset.dropPath)) return { path: explicit.dataset.dropPath, pane, el: explicit };
   if (!paneEl) return null;
   const p = currentPath(activeTabOf(pane));
@@ -101,7 +103,9 @@ export function useFileDrop() {
       if (p.type === "drop") {
         highlight(null);
         setHint(null);
-        if (target && p.paths.length) void drop(p.paths, target);
+        // items dragged out of a ZIP arrive without file paths (the shell offers them as virtual files)
+        const dropped = p.paths.length ? p.paths : (source?.paths.filter((s) => archiveOf(s)) ?? []);
+        if (target && dropped.length) void drop(dropped, target);
         return;
       }
       highlight(target?.el ?? null);

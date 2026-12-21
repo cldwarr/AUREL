@@ -1,0 +1,24 @@
+[package]
+name = "aurel-archive"
+description = "AUREL archives: browse ZIP like a folder, extract ZIP / 7z / TAR, create ZIP"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aurel-fs.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "bzip2", "lzma", "xz", "time"] }
+sevenz-rust2 = { version = "0.29", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+bzip2 = "0.6"
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz", "optimization"] }
+time = { version = "0.3", features = ["local-offset"] }
+windows = { workspace = true, features = ["Win32_Globalization", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+# the 7z test writes a real 7z archive
+sevenz-rust2 = { version = "0.29", default-features = false, features = ["compress", "util"] }

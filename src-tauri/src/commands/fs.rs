@@ -31,6 +31,17 @@ pub async fn list_dir(path: String, on_batch: Channel<Vec<Entry>>) -> FsResult<L
     blocking(move || {
         let start = Instant::now();
         let p = PathBuf::from(&path);
+        // a ZIP file, or a folder inside one, is listed from the archive (read-only)
+        if let Some((archive, inner)) = aurel_archive::split_browsable(&p) {
+            let entries = aurel_archive::list_zip(&archive, &inner)?;
+            let total = entries.len();
+            for chunk in entries.chunks(3000) {
+                if on_batch.send(chunk.to_vec()).is_err() {
+                    break;
+                }
+            }
+            return Ok(ListResult { path: display_string(&p), total, elapsed_ms: start.elapsed().as_millis() as u64 });
+        }
         let md = std::fs::metadata(aurel_fs::path::to_extended(&p)?).map_err(|e| FsError::io(e, &p))?;
         if !md.is_dir() {
             return Err(FsError::new(ErrorKind::NotADirectory, "This is not a folder.").with_path(&p));
@@ -109,6 +120,13 @@ pub async fn resolve_path(input: String, cwd: Option<String>) -> FsResult<Resolv
         if p.is_relative() {
             if let Some(c) = &cwd {
                 p = Path::new(c).join(p);
+            }
+        }
+        // a folder inside a ZIP (typed into the address bar) is browsable too
+        if let Some((archive, inner)) = aurel_archive::split_browsable(&p) {
+            if !inner.is_empty() {
+                aurel_archive::list_zip(&archive, &inner)?;
+                return Ok(Resolved { path: display_string(&p), is_dir: true });
             }
         }
         let ext = aurel_fs::path::to_extended(&p)?;

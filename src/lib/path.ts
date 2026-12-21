@@ -98,3 +98,23 @@ export function stem(name: string): string {
   const i = name.lastIndexOf(".");
   return i > 0 ? name.slice(0, i) : name;
 }
+
+/* ---------- archives ---------- */
+
+const ARCHIVE_RE = /^(.*?\.zip)(?:\\(.*))?$/i;
+
+/** For an item inside a ZIP (`D:\a.zip\docs\b.txt`): the archive file. The archive file itself is not inside. */
+export function archiveOf(p: string): string | null {
+  const m = ARCHIVE_RE.exec(p);
+  return m && m[2] ? m[1] : null;
+}
+
+/** For a folder being shown: true when it is a ZIP or a folder inside one (browsed read-only). */
+export function inArchive(p: string): boolean {
+  return ARCHIVE_RE.test(p);
+}
+
+/** Archive formats AUREL can extract, by file name. */
+export function isArchiveName(name: string): boolean {
+  return /\.(zip|7z|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz))$/i.test(name);
+}

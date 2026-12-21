@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 export type ViewMode = "icons" | "list" | "details" | "columns" | "gallery";
 export type ThemeChoice = "system" | "light" | "dark";
+/** Colour scheme on top of light / dark (see tokens.css). */
+export type Palette = "default" | "graphite" | "midnight" | "sand" | "forest" | "rose" | "oled";
 export type ColumnId = "name" | "modified" | "kind" | "size" | "created" | "attrs" | "location";
 
 export interface ColumnConfig {
@@ -25,6 +27,11 @@ export interface SidebarSection {
 export interface Settings {
   theme: ThemeChoice;
   accent: string; // "system" or #rrggbb
+  palette: Palette;
+  /** Colour of folder icons: "accent" or #rrggbb. */
+  folderColor: string;
+  /** Colours given to single folders (lower-case path → #rrggbb). */
+  folderColors: Record<string, string>;
   glass: boolean;
   /** UI language; changing it reloads the window (see i18n). */
   language?: "system" | "en" | "ru";
@@ -46,6 +53,8 @@ export interface Settings {
   sections: SidebarSection[];
   collapsed: Record<string, boolean>;
   confirmPermanentDelete: boolean;
+  /** Double-clicking a .zip browses it like a folder instead of opening the default app. */
+  openZipAsFolder: boolean;
   columnWidth: number;
   restoreSession: boolean;
   /** Use a running Everything (voidtools) for search and folder sizes. */
@@ -55,6 +64,9 @@ export interface Settings {
 const defaults: Settings = {
   theme: "system",
   accent: "system",
+  palette: "default",
+  folderColor: "accent",
+  folderColors: {},
   glass: true,
   material: "acrylic",
   showHidden: false,
@@ -87,6 +99,7 @@ const defaults: Settings = {
   sections: [],
   collapsed: {},
   confirmPermanentDelete: true,
+  openZipAsFolder: true,
   columnWidth: 240,
   restoreSession: true,
   useEverything: true,
@@ -130,3 +143,14 @@ useSettings.subscribe((s) => {
 });
 
 export const settings = () => useSettings.getState();
+
+/** Gives folders their own icon colour, or removes it (null). */
+export function setFolderColor(paths: string[], color: string | null) {
+  const next = { ...useSettings.getState().folderColors };
+  for (const p of paths) {
+    const key = p.toLowerCase();
+    if (color) next[key] = color;
+    else delete next[key];
+  }
+  useSettings.getState().set({ folderColors: next });
+}

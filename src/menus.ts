@@ -1,5 +1,10 @@
 import {
+  canExtract,
+  compressSelection,
   copyPaths,
+  extractArchive,
+  extractSelectionHere,
+  openLinkLocation,
   copySelection,
   ctx,
   deleteSelection,
@@ -19,9 +24,10 @@ import {
   toggleQuickLook,
 } from "./actions";
 import { api } from "./ipc/api";
-import { isVirtual } from "./lib/path";
+import { archiveOf, basename, inArchive, isVirtual, parent } from "./lib/path";
 import type { FileItem } from "./state/listing";
-import { useSettings } from "./state/settings";
+import { folderPalette } from "./lib/folderColors";
+import { setFolderColor, useSettings } from "./state/settings";
 import { reportError, type MenuItem } from "./state/ui";
 import { ws, type PaneId } from "./state/workspace";
 
@@ -62,7 +68,22 @@ export async function nativeMenu(pane: PaneId, items: FileItem[], clientX: numbe
   }
 }
 
+/** Inside a browsed ZIP everything is read-only: open, copy out, extract. */
+function archiveItemMenu(pane: PaneId, item: FileItem, selection: FileItem[]): MenuItem[] {
+  const archive = archiveOf(item.path)!;
+  const holder = parent(archive) ?? "";
+  return [
+    { id: "open", label: t("Open"), shortcut: "Enter", run: () => (selection.length > 1 ? openSelection() : openItem(item)) },
+    ...(item.isDir ? [{ id: "tab", label: t("Open in New Tab"), run: () => ws().newTab(pane, item.path, { background: true }) }] : []),
+    { id: "ql", label: t("Quick Look"), shortcut: "Space", run: () => toggleQuickLook() },
+    sep("s1"),
+    { id: "copy", label: t("Copy"), shortcut: "Ctrl+C", run: () => copySelection(false) },
+    { id: "x-here", label: t("Extract to “{folder}”", { folder: basename(holder) || holder }), run: () => void extractSelectionHere(pane) },
+  ];
+}
+
 export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x: number, y: number): MenuItem[] {
+  if (archiveOf(item.path)) return archiveItemMenu(pane, item, selection);
   const many = selection.length > 1;
   const items: MenuItem[] = [];
   if (item.isDir) {
@@ -77,10 +98,18 @@ export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x:
       { id: "open", label: t("Open"), shortcut: "Enter", run: () => openSelection() },
       { id: "with", label: t("Open With…"), disabled: many, run: () => openWith(item.path) },
     );
+    if (item.ext === "lnk" && !many) items.push({ id: "lnk-loc", label: t("Open File Location"), run: () => void openLinkLocation(item, pane) });
     if (RUNNABLE.has(item.ext)) items.push({ id: "admin", label: t("Run as Administrator"), run: () => api.runAsAdmin(item.path).catch((e) => reportError(e)) });
   }
+  items.push({ id: "ql", label: t("Quick Look"), shortcut: "Space", run: () => toggleQuickLook() });
+  if (!many && canExtract(item))
+    items.push(
+      sep("sx"),
+      ...(item.ext === "zip" ? [{ id: "browse", label: t("Browse Archive"), run: () => ws().navigate(pane, item.path) }] : []),
+      { id: "x-all", label: t("Extract All…"), run: () => void extractArchive(item.path, false, pane) },
+      { id: "x-here", label: t("Extract Here"), run: () => void extractArchive(item.path, true, pane) },
+    );
   items.push(
-    { id: "ql", label: t("Quick Look"), shortcut: "Space", run: () => toggleQuickLook() },
     sep("s1"),
     { id: "cut", label: t("Cut"), shortcut: "Ctrl+X", run: () => copySelection(true) },
     { id: "copy", label: t("Copy"), shortcut: "Ctrl+C", run: () => copySelection(false) },
@@ -94,9 +123,25 @@ export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x:
     { id: "delete", label: t("Delete Permanently"), shortcut: "Shift+Del", danger: true, run: () => deleteSelection(true) },
   );
   if (item.isDir && !many) items.push(sep("s3"), { id: "pin", label: t("Add to Favorites"), run: () => pinToSidebar(item.path) });
+  const folders = selection.filter((i) => i.isDir);
+  if (item.isDir && folders.length) {
+    const colors = useSettings.getState().folderColors;
+    const current = new Set(folders.map((f) => colors[f.path.toLowerCase()] ?? null));
+    const one = current.size === 1 ? [...current][0] : undefined;
+    items.push({
+      id: "color",
+      label: t("Folder Colour"),
+      swatches: [
+        { value: null, color: "transparent", label: t("Default"), selected: one === null },
+        ...folderPalette.map((c) => ({ value: c.value, color: c.value, label: c.label, selected: one === c.value })),
+      ],
+      onSwatch: (v) => setFolderColor(folders.map((f) => f.path), v),
+    });
+  }
+  items.push({ id: "zip", label: t("Compress to ZIP"), run: () => void compressSelection(selection, pane) });
   items.push(
     sep("s4"),
-    { id: "props", label: t("Properties"), shortcut: "Alt+Enter", run: () => properties(item.path) },
+    { id: "props", label: many ? t("Properties of {items}", { items: plural(selection.length, "item") }) : t("Properties"), shortcut: "Alt+Enter", run: () => properties(item.path) },
     { id: "more", label: t("Show More Options"), shortcut: "Shift+F10", run: () => void nativeMenu(pane, selection, x, y) },
   );
   return items;
@@ -105,7 +150,8 @@ export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x:
 export function backgroundMenu(pane: PaneId, x: number, y: number): MenuItem[] {
   const { path, tab } = ctx(pane);
   const s = useSettings.getState();
-  const virtual = isVirtual(path);
+  const zip = inArchive(path);
+  const virtual = isVirtual(path) || zip;
   const viewItem = (id: "icons" | "list" | "details" | "columns" | "gallery", label: string): MenuItem => ({
     id: `v-${id}`,
     label,
@@ -118,7 +164,16 @@ export function backgroundMenu(pane: PaneId, x: number, y: number): MenuItem[] {
     checked: tab.sort.key === key,
     run: () => setSort(key, pane),
   });
+  const archive = zip ? path.replace(/^(.*?\.zip)(\\.*)?$/i, "$1") : "";
+  const archiveItems: MenuItem[] = zip
+    ? [
+        { id: "x-all", label: t("Extract All…"), run: () => void extractArchive(archive, false, pane) },
+        { id: "x-copy", label: t("Copy Path"), run: () => copyPaths([path]) },
+        sep("z"),
+      ]
+    : [];
   return [
+    ...archiveItems,
     { id: "nf", label: t("New Folder"), shortcut: "Ctrl+Shift+N", disabled: virtual, run: () => newFolder() },
     { id: "nt", label: t("New Text Document"), disabled: virtual, run: () => newTextFile() },
     sep("a"),

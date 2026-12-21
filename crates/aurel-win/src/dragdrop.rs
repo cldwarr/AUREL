@@ -30,11 +30,8 @@ pub enum DragOutcome {
     Link,
 }
 
-/// Starts a drag of `paths`. Blocks (pumping messages) until the drop or cancel.
-pub fn drag_out(hwnd: HWND, paths: &[PathBuf]) -> FsResult<DragOutcome> {
-    if paths.is_empty() {
-        return Ok(DragOutcome::None);
-    }
+/// The Shell data object for `paths` (what Explorer puts on drags and the clipboard).
+pub fn data_object(paths: &[PathBuf]) -> FsResult<IDataObject> {
     unsafe {
         let mut pidls = Vec::with_capacity(paths.len());
         for p in paths {
@@ -44,7 +41,17 @@ pub fn drag_out(hwnd: HWND, paths: &[PathBuf]) -> FsResult<DragOutcome> {
         }
         let raw: Vec<*const ITEMIDLIST> = pidls.iter().map(|p| p.0 as *const _).collect();
         let arr: IShellItemArray = SHCreateShellItemArrayFromIDLists(&raw).map_err(err)?;
-        let data: IDataObject = arr.BindToHandler(None, &BHID_DataObject).map_err(err)?;
+        arr.BindToHandler(None, &BHID_DataObject).map_err(err)
+    }
+}
+
+/// Starts a drag of `paths`. Blocks (pumping messages) until the drop or cancel.
+pub fn drag_out(hwnd: HWND, paths: &[PathBuf]) -> FsResult<DragOutcome> {
+    if paths.is_empty() {
+        return Ok(DragOutcome::None);
+    }
+    unsafe {
+        let data = data_object(paths)?;
 
         // Drag image: with no window, the shell renders the items' icons with a count badge.
         if let Ok(helper) = CoCreateInstance::<_, IDragSourceHelper>(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER) {

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { FsError } from "../ipc/types";
 import type { FileItem } from "./listing";
-import { trError } from "../i18n";
+import { t, trError } from "../i18n";
 
 export interface MenuItem {
   id: string;
@@ -14,6 +14,9 @@ export interface MenuItem {
   separator?: boolean;
   submenu?: MenuItem[];
   run?: () => void;
+  /** A row of colour dots instead of a label (Folder Colour). null = no colour. */
+  swatches?: { value: string | null; color: string; label: string; selected?: boolean }[];
+  onSwatch?: (value: string | null) => void;
 }
 
 export interface ContextMenuState {
@@ -102,10 +105,15 @@ export function promptDialog(opts: Omit<PromptState, "resolve">): Promise<string
   return new Promise((resolve) => ui().set({ prompt: { ...opts, resolve } }));
 }
 
-export function reportError(e: unknown, context?: string) {
+/** Shows an error. With `elevate`, "Access denied" offers to retry with administrator rights. */
+export function reportError(e: unknown, context?: string, elevate?: () => Promise<unknown>) {
   const err = e as FsError;
   if (err?.kind === "Cancelled") return;
   const msg = trError(err?.message ?? String(e));
-  ui().toast(context ? `${context}: ${msg}` : msg, "error");
+  const action =
+    elevate && err?.kind === "PermissionDenied"
+      ? { label: t("Retry as Administrator"), run: () => void elevate().catch((e2) => reportError(e2, context)) }
+      : undefined;
+  ui().toast(context ? `${context}: ${msg}` : msg, "error", action);
   console.error(context, e);
 }

@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "../ipc/api";
 import { categoryOf, webPreviewable } from "../lib/filetypes";
 import type { FileItem } from "../state/listing";
-import { knownIdOf } from "../state/system";
-import { FileIcon, FolderIcon, previewUrl, type FolderGlyph } from "./FileIcon";
+import { folderGlyphOf } from "../state/system";
+import { FileIcon, FolderIcon, previewUrl, useFolderColor } from "./FileIcon";
 
 const MAX_TEXT = 256 * 1024;
 const textCache = new Map<string, { text: string; truncated: boolean; binary: boolean }>();
@@ -48,14 +48,19 @@ function ShellPreview({ item, size = 256 }: { item: FileItem; size?: number }) {
   return <img className="pv-shell" src={previewUrl(item, size, "best")} onError={() => setFailed(true)} draggable={false} alt="" />;
 }
 
+function FolderPreview({ path, size }: { path: string; size: number }) {
+  const color = useFolderColor(path);
+  return (
+    <div className="pv-folder">
+      <FolderIcon size={size} glyph={folderGlyphOf(path)} color={color} />
+    </div>
+  );
+}
+
 /** Renders the richest preview available for an item: native web formats, text, or the Shell thumbnail. */
 export function Preview({ item, large, autoplay }: { item: FileItem; large?: boolean; autoplay?: boolean }) {
   if (item.isDir) {
-    return (
-      <div className="pv-folder">
-        <FolderIcon size={large ? 220 : 128} glyph={knownIdOf(item.path) as FolderGlyph} />
-      </div>
-    );
+    return <FolderPreview path={item.path} size={large ? 220 : 128} />;
   }
   const web = webPreviewable(item.ext);
   const src = web ? convertFileSrc(item.path) : "";

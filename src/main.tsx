@@ -7,6 +7,7 @@ import { installKeyboard } from "./keyboard";
 import { useSystem } from "./state/system";
 import { currentPath, ws } from "./state/workspace";
 import "./styles/tokens.css";
+import "./styles/themes.css";
 import "./styles/base.css";
 import "./styles/app.css";
 import "./styles/views.css";

@@ -1,3 +1,5 @@
+import { closeTabAnimated } from "./components/TabStrip";
+import { zoomView } from "./zoom";
 import {
   copyPaths,
   copySelection,
@@ -75,7 +77,7 @@ export function installKeyboard() {
     // ----- tabs & windows -----
     if (ctrl && !e.shiftKey && key.toLowerCase() === "t") return handled(), ws().newTab(pane, ctx().path);
     if (ctrl && e.shiftKey && key.toLowerCase() === "t") return handled(), ws().reopenClosed();
-    if (ctrl && key.toLowerCase() === "w") return handled(), ws().closeTab(pane, tab.id);
+    if (ctrl && key.toLowerCase() === "w") return handled(), closeTabAnimated(pane, tab.id);
     if (ctrl && key === "Tab") return handled(), ws().cycleTab(pane, e.shiftKey ? -1 : 1);
     if (ctrl && !e.shiftKey && key.toLowerCase() === "n") return handled(), openInNewWindow();
     if (ctrl && e.shiftKey && key.toLowerCase() === "n") return handled(), void newFolder();
@@ -98,16 +100,9 @@ export function installKeyboard() {
 
     // ----- views -----
     if (ctrl && /^[1-5]$/.test(key)) return handled(), setView(VIEWS[Number(key) - 1], pane);
-    if (ctrl && (key === "=" || key === "+")) {
-      handled();
-      const s = useSettings.getState();
-      return s.set({ iconSize: Math.min(192, s.iconSize + 16) });
-    }
-    if (ctrl && key === "-") {
-      handled();
-      const s = useSettings.getState();
-      return s.set({ iconSize: Math.max(48, s.iconSize - 16) });
-    }
+    // same ladder as Ctrl + wheel: Details ↔ List ↔ icons of every size
+    if (ctrl && (key === "=" || key === "+")) return handled(), zoomView(pane, 1);
+    if (ctrl && key === "-") return handled(), zoomView(pane, -1);
     if ((ctrl && key.toLowerCase() === "h") || (ctrl && e.shiftKey && key === ".")) return handled(), toggleHidden();
     if (e.altKey && key.toLowerCase() === "p") {
       handled();

@@ -310,6 +310,13 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  animation: view-in 170ms var(--ease);
+}
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
 }
 .pane-content.loading::before {
   content: "";
@@ -365,6 +372,44 @@
 .tab:hover {
   background: var(--hover);
   color: var(--text);
+}
+/* new tabs grow in, closed tabs collapse out (see closeTabAnimated) */
+.tab.entering {
+  overflow: hidden;
+  animation: tab-in 220ms var(--ease);
+}
+.tab.closing {
+  overflow: hidden;
+  pointer-events: none;
+  animation: tab-out 180ms var(--ease) forwards;
+}
+@keyframes tab-in {
+  from {
+    max-width: 0;
+    min-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  60% {
+    opacity: 1;
+  }
+}
+@keyframes tab-out {
+  from {
+    max-width: var(--tab-w, 220px);
+    min-width: 0;
+  }
+  to {
+    max-width: 0;
+    min-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    margin-left: -2px;
+    opacity: 0;
+    transform: translateY(3px);
+  }
 }
 .tab.active {
   background: var(--surface);
@@ -1025,4 +1070,82 @@ body.resizing-col * {
   overflow: hidden;
   text-overflow: ellipsis;
   box-shadow: var(--shadow-pop);
+}
+
+/* ================= Motion: small, quick, and only where something appears or changes ================= */
+.search-bar {
+  animation: bar-in 160ms var(--ease);
+}
+@keyframes bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.preview-pane {
+  animation: side-in 200ms var(--ease);
+}
+@keyframes side-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+.icon-btn,
+.btn,
+.tab-new,
+.seg {
+  transition: background var(--t-fast), color var(--t-fast), transform 90ms var(--ease);
+}
+.icon-btn:active:not(:disabled),
+.btn:active:not(:disabled),
+.tab-new:active {
+  transform: scale(0.94);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.row,
+.col-item {
+  transition: background 90ms ease-out;
+}
+.icell-art {
+  transition: background var(--t-fast), transform 120ms var(--ease);
+}
+.icell:active .icell-art {
+  transform: scale(0.96);
+}
+.drop-target {
+  transition: box-shadow var(--t-fast), background var(--t-fast);
+}
+.pane-body {
+  position: relative;
+}
+/* Ctrl + wheel zoom label */
+.zoom-hud {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--elevated);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: blur(20px);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 20;
+  animation: hud-in 140ms var(--ease);
+  transition: opacity 220ms var(--ease), transform 220ms var(--ease);
+}
+.zoom-hud.hide {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.96);
+}
+@keyframes hud-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.94);
+  }
 }

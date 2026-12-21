@@ -43,6 +43,11 @@ npx tsc -p tsconfig.json    # frontend type check
 | **Batch rename** (`ops::batch_rename`) | all-or-nothing: validates every new name, refuses duplicates and names that exist and are not themselves being renamed away, then renames through temporary names (so swaps and cycles work) and rolls back on any failure; returns the pairs that undo it | 2 tests (swap + undo; a collision leaves the disk untouched); app: 5 files renamed with a pattern, Undo restored them |
 | **Native drag-out** (`aurel-win/src/dragdrop.rs`) | shell `IDataObject` from PIDLs (`SHCreateShellItemArrayFromIDLists` → `BHID_DataObject`), drag image via `IDragSourceHelper`, `SHDoDragDrop` on the UI thread; returns copy / move / link | app: a real mouse drag of a file into Notepad opened it there; a drag onto a folder inside AUREL moved it on disk |
 | Drives | label, FS, free / total, 1.5 s timeout per volume (no hang on dead network drives) | app (This PC) |
+| **Archives** (`crates/aurel-archive`) | ZIP browsed like a folder (central directory parsed once and cached by path + size + mtime; names in UTF-8 or the OEM code page, e.g. CP866). Extract ZIP / 7z / TAR / .tar.gz / .tar.bz2 / .tar.xz: "Extract All" (new folder next to the archive, removed again on failure or cancel) or "Extract Here". Copy items out of a browsed ZIP. Create ZIP (Deflate, ZIP64 for big files) via `*.aurel-partial` + rename. Safety: entry paths cleaned (no `..`, absolute paths, drive letters, device names, forbidden characters), links never recreated, nothing overwritten (`create_new`, free names `name (2)`), free-space check, extraction stops when an archive unpacks to far more than it declares. Jobs run in the background and show in Transfers (cancel) | 8 tests (zip-slip, no overwrite, round trip with Cyrillic names, copy out, cancel leaves nothing, tar.gz with a symlink, 7z, name cleaning); app: opened a ZIP as a folder, extracted ZIP and tar.gz twice (`пример`, `пример (2)`), copied a folder out, opened a file from inside, compressed a folder → `src.zip` (rename started) |
+| **Disk thumbnail cache** (`src-tauri/src/diskcache.rs`) | `%LOCALAPPDATA%\AUREL\thumbs`, key = SHA-256 of path + size + mtime, 512 MB cap with LRU trimming to 80 %, atomic writes; icons stay memory-only. Settings shows the size and can clear it | app: 3 thumbnails written (5.7 KB), size shown in Settings |
+| **Shortcuts** (`shell::read_link`) | `IShellLinkW` read without `Resolve` (no searching, no UI). A shortcut to a folder opens inside AUREL; others run through the shell with their arguments; missing targets are reported; "Open File Location" | app: a .lnk to a folder navigated there |
+| **Properties of several items** | `SHMultiFileProperties` with the shell data object (shared with drag-out) | built; opens a native window, not clicked through |
+| **Retry as administrator** (`shell::elevated`) | after "Access denied" (delete, recycle, rename, new folder, and per item in the copy / move error dialog) the operation is redone by Windows' copy engine (`IFileOperation` + `FOFX_REQUIREELEVATION`): Windows shows UAC, AUREL itself never runs elevated, conflicts go to Windows' own dialog (no silent overwrite), protected-folder policy still applies | app: New folder in `C:\Program Files` → error toast with "Retry as Administrator"; the UAC path itself was not run (it needs the user's consent) |
 
 ### UI (React, `src/`)
 - Custom title bar, Windows caption buttons, Mica / Acrylic when Windows transparency is on, solid fallback.
@@ -87,6 +92,21 @@ npx tsc -p tsconfig.json    # frontend type check
 - **Transparent sidebar:** Settings → Sidebar background: Transparent (Acrylic: windows behind AUREL show through,
   blurred), Mica (tinted with the wallpaper) or Solid. Verified with a screen capture: the wallpaper shows through
   the sidebar. Needs "Transparency effects" on in Windows.
+- **Themes:** Settings → Color scheme: Standard, Graphite, Midnight, Sand, Forest, Rose, Contrast (OLED black), each with
+  light and dark variants (`src/styles/themes.css`, surfaces as RGB tokens so glass effects keep working). The cards
+  preview the real colours.
+- **Folder icons like Windows:** special folders (Desktop, Documents, Downloads, Pictures, Music, Videos, Screenshots,
+  Contacts, Favorites, Links, Saved Games, Searches, 3D Objects, OneDrive) get a coloured emblem on the folder, in every
+  view, the sidebar, tabs and the preview.
+- **Folder colours:** Settings → Folder colour (accent, 10 presets, custom); single folders via right-click → Folder
+  Colour. Verified on screen.
+- **Zoom with Ctrl + wheel** (and Ctrl + / Ctrl −): smooth icon sizes 48–256 px, zooming out past the smallest icons
+  switches to List, then Details (and back); a small pill shows the size. Verified in the app.
+- **Animations** (all off with "reduce motion"): tabs grow in and shrink out, the folder content fades in on
+  navigation, search bar and preview slide in, buttons press, the zoom pill. Verified: new / closed tab get
+  `entering` / `closing`.
+- **Details view:** rows end at the last column; the empty area to the right is background, so a drag there starts a
+  rubber-band selection instead of grabbing a row. Verified (hit test lands on the background).
 - Each pane is wrapped in an error boundary, so a crash shows a message in that pane instead of a blank window.
 
 ## Outstanding (in priority order)
@@ -94,18 +114,22 @@ npx tsc -p tsconfig.json    # frontend type check
 1. **Search without Everything** — still needed: Windows Search (`ISearchFolderItemFactory` / OLE DB)
    integration, own USN-journal index for machines without Everything. Hidden / system files cannot be hidden in Everything results unless Everything indexes attributes
    (off here); Everything 1.5's named-pipe IPC (SDK3) is not supported yet — 1.5 works only in 1.4-compatible mode.
-2. **Archives** — ZIP create / extract / browse (`zip` crate), TAR, 7z via `sevenz-rust`.
-3. **Disk thumbnail cache** — thumbnails are cached in memory only.
-4. Shortcuts (`.lnk`) resolution when navigating; properties for multiple files; ACL / permissions view; ADS listing.
-5. UAC: operations that fail with access denied should offer "retry as administrator" through an elevated helper (currently the error is shown and "Run as administrator" exists only for launching programs).
-6. MTP devices (phones/cameras) via the shell namespace.
-7. Productivity: tags, recent files / locations, duplicate finder.
-8. Release: signed installer, auto-updater, optional "open folders in AUREL" registration (opt-in and reversible; never replacing `explorer.exe` as the shell).
-9. More languages (a new dictionary file in `src/i18n`; English and Russian exist).
+2. **Archives, next steps** — browsing 7z / TAR like folders (extract works), password-protected archives,
+   RAR (read-only, licence permitting), adding files to an existing ZIP.
+3. ACL / permissions view; ADS listing.
+4. MTP devices (phones/cameras) via the shell namespace.
+5. Productivity: tags, recent files / locations, duplicate finder.
+6. Release: signed installer, auto-updater, optional "open folders in AUREL" registration (opt-in and reversible; never replacing `explorer.exe` as the shell).
+7. More languages (a new dictionary file in `src/i18n`; English and Russian exist).
 
 ## Known issues
 
 - Real folder names ("Users" in the breadcrumbs) are shown as they are on disk; Explorer's `desktop.ini` display names are not read.
+- **Per-folder colours are stored by path:** a coloured folder keeps its colour when renamed in AUREL, but loses it
+  when it is moved, or renamed outside AUREL.
+- Browsed ZIPs are read-only; a file opened from inside one is a read-only temporary copy in `%TEMP%\AUREL\open`
+  (changes are not written back to the archive).
+- Dragging items out of a browsed ZIP to other apps uses Windows' own ZIP handler (depends on it being enabled).
 - Alt while dropping (create a shortcut) is not supported; the default move / copy rule applies.
 - **Two AUREL instances with different WebView2 arguments** (e.g. a dev build with remote debugging while the release build runs) cannot share the WebView2 profile (error 0x8007139F at start). For dev, set `WEBVIEW2_USER_DATA_FOLDER` to a separate folder.
 - **Dev-mode slowness on 100k-item folders:** re-sorting takes ~0.5 s in the *dev* build, almost all of it React's
@@ -125,4 +149,5 @@ npx tsc -p tsconfig.json    # frontend type check
 - My first Everything status call sent IPC command 4 (EXIT) because wParam / lParam were swapped, which closed the user's Everything; it was restarted with `-startup`. `ipc()` now sends `wParam = command` and refuses anything outside a read-only whitelist.
 - The search-history dropdown was clipped by the toolbar in narrow panes; it is now positioned against the window.
 - The status bar counted items left out by a search filter as "hidden".
+- The colour-scheme row in Settings had the Columns view's border: both used the class `column` (renamed to `stack`).
 - Vite can miss a second quick edit of a file on Windows and keep serving the old module (seen as a `ReferenceError`); touching the file fixes it.

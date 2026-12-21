@@ -115,6 +115,33 @@ pub async fn properties(app: AppHandle, window: Window, path: String) -> FsResul
     rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
 }
 
+/// Retries an operation that failed with "Access denied" through Windows' elevated copy engine.
+#[tauri::command]
+pub async fn elevated_op(app: AppHandle, window: Window, op: shell::ElevatedOp, paths: Vec<String>, dest: Option<String>, name: Option<String>) -> FsResult<()> {
+    let owner = hwnd_of(&window).map(|h| h.0 as isize);
+    on_shell(&app, move || {
+        shell::elevated(op, &self::paths(paths), dest.as_deref().map(std::path::Path::new), name.as_deref(), owner.map(aurel_win::hwnd_from_raw))
+    })
+    .await
+}
+
+/// One Properties sheet for several items.
+#[tauri::command]
+pub async fn properties_multi(app: AppHandle, paths: Vec<String>) -> FsResult<()> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(shell::properties_multi(&self::paths(paths)));
+    })
+    .map_err(|e| FsError::new(ErrorKind::Shell, e.to_string()))?;
+    rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
+}
+
+/// Where a shortcut points (read without searching for moved targets).
+#[tauri::command]
+pub async fn read_link(app: AppHandle, path: String) -> FsResult<shell::LinkTarget> {
+    on_shell(&app, move || shell::read_link(&PathBuf::from(path))).await
+}
+
 /// Drags files out of AUREL with a real Shell data object (to Explorer, the desktop, other apps).
 /// Runs the modal OLE drag loop on the UI thread; resolves when the user drops or cancels.
 #[tauri::command]

@@ -7,12 +7,12 @@ import { create } from "zustand";
 import { api } from "./ipc/api";
 import type { FsError, OpKind } from "./ipc/types";
 import { plural } from "./lib/format";
-import { basename, isVirtual, isWithin, join, parent, samePath, VIRTUAL, volumeOf } from "./lib/path";
+import { archiveOf, basename, inArchive, isArchiveName, isVirtual, isWithin, join, parent, samePath, stem, VIRTUAL, volumeOf } from "./lib/path";
 import { refreshPath, useListing, type FileItem } from "./state/listing";
 import { useSelection } from "./state/selection";
-import { settings, useSettings, type ViewMode } from "./state/settings";
+import { setFolderColor, settings, useSettings, type ViewMode } from "./state/settings";
 import { resolveLink, sys } from "./state/system";
-import { startTransfer } from "./state/transfers";
+import { startArchiveJob, startTransfer } from "./state/transfers";
 import { confirmDialog, reportError, ui } from "./state/ui";
 import { visibleOf } from "./state/view";
 import { activeTabOf, currentPath, ws, type PaneId, type SortKey } from "./state/workspace";
@@ -47,12 +47,36 @@ export function goUp(pane: PaneId = ws().activePane) {
 
 export function openItem(item: FileItem, opts?: { newTab?: boolean; pane?: PaneId }) {
   const pane = opts?.pane ?? ws().activePane;
-  if (item.isDir) {
+  const browseZip = item.ext === "zip" && !archiveOf(item.path) && settings().openZipAsFolder;
+  if (item.isDir || browseZip) {
     if (opts?.newTab) ws().newTab(pane, item.path, { background: true });
     else ws().navigate(pane, item.path);
     return;
   }
-  if (item.ext === "lnk" || item.ext === "url") {
+  if (archiveOf(item.path)) {
+    // a file inside a ZIP opens from a temporary read-only copy
+    api
+      .archiveOpenCopy(item.path)
+      .then((copy) => api.openPath(copy))
+      .catch((e) => reportError(e, t("Couldn't open “{name}”", { name: item.name })));
+    return;
+  }
+  if (item.ext === "lnk") {
+    // a shortcut to a folder opens inside AUREL; anything else runs through the shell (with its arguments)
+    api
+      .readLink(item.path)
+      .then((link) => {
+        if (link.isDir && link.exists && !link.arguments) {
+          if (opts?.newTab) ws().newTab(pane, link.path, { background: true });
+          else ws().navigate(pane, link.path);
+        } else if (link.path && !link.exists) {
+          ui().toast(t("The shortcut's target “{path}” no longer exists.", { path: link.path }), "error");
+        } else return api.openPath(item.path);
+      })
+      .catch((e) => reportError(e, t("Couldn't open “{name}”", { name: item.name })));
+    return;
+  }
+  if (item.ext === "url") {
     api.openPath(item.path).catch((e) => reportError(e, t("Couldn't open")));
     return;
   }
@@ -87,10 +111,27 @@ export function invertSelection() {
 
 /* ---------------- clipboard ---------------- */
 
+/** Items copied from inside a ZIP (kept here; the system clipboard gets their paths as text). */
+let archiveClip: { paths: string[]; text: string } | null = null;
+
 export async function copySelection(cut: boolean) {
-  const { selected } = ctx();
+  const { selected, path } = ctx();
   if (!selected.length) return;
   const paths = selected.map((i) => i.path);
+  if (inArchive(path)) {
+    if (cut) return readOnlyToast();
+    const text = paths.join("\r\n");
+    try {
+      await api.clipboardText(text);
+      archiveClip = { paths, text };
+      useClip.setState({ paths: new Set(), cut: false });
+      ui().toast(t("Copied {items}", { items: plural(paths.length, "item") }));
+    } catch (e) {
+      reportError(e, t("Clipboard"));
+    }
+    return;
+  }
+  archiveClip = null;
   try {
     await api.clipboardSet(paths, cut);
     useClip.setState({ paths: new Set(cut ? paths : []), cut });
@@ -115,8 +156,13 @@ export async function paste(dest?: string) {
   const { path, pane } = ctx();
   const target = dest ?? path;
   if (isVirtual(target)) return;
+  if (inArchive(target)) return readOnlyToast();
   try {
     const clip = await api.clipboardGet();
+    if ((!clip || clip.paths.length === 0) && archiveClip) {
+      await transfer("copy", archiveClip.paths, target, pane);
+      return;
+    }
     if (!clip || clip.paths.length === 0) {
       ui().toast(t("Nothing to paste"));
       return;
@@ -134,6 +180,24 @@ export async function paste(dest?: string) {
 
 /** Starts a copy/move and selects the results in the destination when it's visible. */
 export async function transfer(op: OpKind, sources: string[], dest: string, selectInPane?: PaneId) {
+  if (inArchive(dest)) return readOnlyToast();
+  // out of a browsed ZIP: always a copy (the archive stays untouched)
+  const fromZip = sources.filter((s) => archiveOf(s));
+  if (fromZip.length) {
+    try {
+      await startArchiveJob(api.archiveCopyOut(fromZip, dest), (report) => {
+        refreshPath(dest);
+        if (selectInPane && report.created.length) {
+          const { tab, path } = ctx(selectInPane);
+          if (samePath(path, dest)) window.setTimeout(() => useSelection.getState().setMany(tab.id, report.created), 250);
+        }
+      });
+    } catch (e) {
+      reportError(e, t("Extract"));
+    }
+    sources = sources.filter((s) => !archiveOf(s));
+    if (!sources.length) return;
+  }
   const valid = sources.filter((s) => !(op === "move" && parent(s) && samePath(parent(s)!, dest)));
   if (!valid.length) return;
   if (valid.some((s) => isWithin(dest, s))) {
@@ -171,6 +235,7 @@ export function dropOp(sources: string[], dest: string, e: { ctrlKey: boolean; s
 export async function deleteSelection(permanent: boolean, items?: FileItem[]) {
   const list = items ?? ctx().selected;
   if (!list.length) return;
+  if (list.some((i) => archiveOf(i.path))) return readOnlyToast();
   const paths = list.map((i) => i.path);
   const what = list.length === 1 ? `“${list[0].name}”` : plural(list.length, "item");
   try {
@@ -187,7 +252,11 @@ export async function deleteSelection(permanent: boolean, items?: FileItem[]) {
         });
         if (!ok) return;
       }
-      await api.deletePermanent(paths);
+      try {
+        await api.deletePermanent(paths);
+      } catch (e) {
+        return reportError(e, t("Delete"), () => api.elevatedOp("delete", paths).then(() => refreshParents(paths)));
+      }
       ui().toast(t("Deleted {what}", { what }));
     } else {
       if (protectedItems) {
@@ -199,7 +268,16 @@ export async function deleteSelection(permanent: boolean, items?: FileItem[]) {
         });
         if (!ok) return;
       }
-      await api.recycle(paths);
+      try {
+        await api.recycle(paths);
+      } catch (e) {
+        return reportError(e, t("Delete"), () =>
+          api.elevatedOp("recycle", paths).then(() => {
+            refreshParents(paths);
+            void sys().refreshBin();
+          }),
+        );
+      }
       void sys().refreshBin();
       ui().toast(t("Moved {what} to the Recycle Bin", { what }), "info", { label: t("Undo"), run: () => void undoRecycle(paths) });
     }
@@ -208,6 +286,10 @@ export async function deleteSelection(permanent: boolean, items?: FileItem[]) {
   } catch (e) {
     reportError(e, t("Delete"));
   }
+}
+
+function refreshParents(paths: string[]) {
+  new Set(paths.map((p) => parent(p) ?? "")).forEach((d) => d && refreshPath(d));
 }
 
 async function undoRecycle(paths: string[]) {
@@ -243,17 +325,19 @@ async function reloadAndSelect(tabId: string, dir: string, created: string, rena
 export async function newFolder() {
   const { path, tab } = ctx();
   if (isVirtual(path)) return;
+  if (inArchive(path)) return readOnlyToast();
   try {
     const created = await api.createFolder(path);
     await reloadAndSelect(tab.id, path, created, true);
   } catch (e) {
-    reportError(e, t("New folder"));
+    reportError(e, t("New folder"), () => api.elevatedOp("newFolder", [], path, t("New folder")).then(() => refreshPath(path)));
   }
 }
 
 export async function newTextFile() {
   const { path, tab } = ctx();
   if (isVirtual(path)) return;
+  if (inArchive(path)) return readOnlyToast();
   try {
     const created = await api.createFile(path, "New Text Document.txt");
     await reloadAndSelect(tab.id, path, created, true);
@@ -263,7 +347,8 @@ export async function newTextFile() {
 }
 
 export function startRename() {
-  const { tab, sel, selected } = ctx();
+  const { tab, sel, selected, path } = ctx();
+  if (inArchive(path)) return readOnlyToast();
   if (selected.length > 1) return ui().set({ batchRename: selected });
   const target = sel.focus && sel.selected.has(sel.focus) ? sel.focus : selected[0]?.path;
   if (target) ui().set({ renaming: { tab: tab.id, path: target } });
@@ -276,19 +361,107 @@ export async function commitRename(tabId: string, item: FileItem, newName: strin
   const dir = parent(item.path)!;
   try {
     const renamed = await api.rename(item.path, name);
+    // a coloured folder keeps its colour under the new name
+    const color = item.isDir ? useSettings.getState().folderColors[item.path.toLowerCase()] : undefined;
+    if (color) {
+      setFolderColor([item.path], null);
+      setFolderColor([renamed], color);
+    }
     await useListing.getState().load(tabId, dir, { soft: true });
     useSelection.getState().setMany(tabId, [renamed]);
   } catch (e) {
-    reportError(e, t("Rename"));
+    reportError(e, t("Rename"), () => api.elevatedOp("rename", [item.path], undefined, name).then(() => refreshPath(dir)));
   }
 }
+
+/* ---------------- archives ---------------- */
+
+export function readOnlyToast() {
+  ui().toast(t("Archives open read-only. Extract the archive to change its contents."));
+}
+
+/** "Extract All" (into a new folder next to the archive) or "Extract Here". */
+export async function extractArchive(archive: string, here: boolean, pane: PaneId = ws().activePane) {
+  const dest = parent(archive);
+  if (!dest) return;
+  try {
+    await startArchiveJob(api.archiveExtract(archive, dest, here), (report) => {
+      if (report.cancelled || !report.created.length) return;
+      refreshPath(dest);
+      const { tab, path } = ctx(pane);
+      if (samePath(path, dest)) window.setTimeout(() => useSelection.getState().setMany(tab.id, report.created), 250);
+    });
+  } catch (e) {
+    reportError(e, t("Extract"));
+  }
+}
+
+/** Copies the selected items out of the browsed ZIP into the folder that holds the archive. */
+export async function extractSelectionHere(pane: PaneId = ws().activePane) {
+  const { selected, path } = ctx(pane);
+  const archive = archiveOf(selected[0]?.path ?? "") ?? (inArchive(path) ? path.replace(/^(.*?\.zip)(\\.*)?$/i, "$1") : null);
+  const dest = archive && parent(archive);
+  if (!dest) return;
+  const items = selected.length ? selected.map((i) => i.path) : [];
+  try {
+    if (items.length) await startArchiveJob(api.archiveCopyOut(items, dest));
+    else await extractArchive(archive, false, pane);
+    ui().toast(t("Extracting to “{dest}”", { dest: basename(dest) }));
+  } catch (e) {
+    reportError(e, t("Extract"));
+  }
+}
+
+/** Compresses the selection into a new ZIP in the current folder and starts renaming it. */
+export async function compressSelection(items?: FileItem[], pane: PaneId = ws().activePane) {
+  const { selected, path, tab } = ctx(pane);
+  const list = items ?? selected;
+  if (!list.length || isVirtual(path)) return;
+  if (inArchive(path)) return readOnlyToast();
+  const first = list[0];
+  const name = `${list.length === 1 ? (first.isDir ? first.name : stem(first.name)) : basename(path) || stem(first.name)}.zip`;
+  try {
+    await startArchiveJob(api.archiveCreate(list.map((i) => i.path), path, name), (report) => {
+      const created = report.created[0];
+      if (!created || report.cancelled) return;
+      if (samePath(ctx(pane).path, path)) void reloadAndSelect(tab.id, path, created, true);
+      else refreshPath(path);
+    });
+  } catch (e) {
+    reportError(e, t("Compress"));
+  }
+}
+
+export const canExtract = (item: FileItem) => !item.isDir && !archiveOf(item.path) && isArchiveName(item.name);
 
 /* ---------------- shell ---------------- */
 
 export function properties(path?: string) {
-  const p = path ?? ctx().selected[0]?.path ?? ctx().path;
-  if (isVirtual(p)) return;
+  const { selected } = ctx();
+  // several selected items share one sheet (totals, common attributes), like Explorer
+  if ((!path || selected.some((i) => i.path === path)) && selected.length > 1) {
+    const paths = selected.map((i) => i.path).filter((p) => !archiveOf(p));
+    if (paths.length > 1) return void api.propertiesMulti(paths).catch((e) => reportError(e, t("Properties")));
+  }
+  const p = path ?? selected[0]?.path ?? ctx().path;
+  if (isVirtual(p) || archiveOf(p)) return;
   api.properties(p).catch((e) => reportError(e, t("Properties")));
+}
+
+/** For a shortcut: shows its target in AUREL, selected. */
+export async function openLinkLocation(item: FileItem, pane: PaneId = ws().activePane) {
+  try {
+    const link = await api.readLink(item.path);
+    const dir = link.path && parent(link.path);
+    if (!dir) return ui().toast(t("This shortcut doesn't point to a file or folder."));
+    if (!link.exists) return ui().toast(t("The shortcut's target “{path}” no longer exists.", { path: link.path }), "error");
+    ws().navigate(pane, dir);
+    const tabId = activeTabOf(pane).id;
+    await useListing.getState().load(tabId, dir, { soft: true });
+    useSelection.getState().setMany(tabId, [link.path]);
+  } catch (e) {
+    reportError(e, t("Open File Location"));
+  }
 }
 
 export function openWith(path?: string) {

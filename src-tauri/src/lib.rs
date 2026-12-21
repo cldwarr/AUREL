@@ -2,6 +2,7 @@
 //! to IPC commands, events and the `thumb://` protocol. No business logic lives here.
 
 mod commands;
+mod diskcache;
 mod state;
 mod thumbs;
 mod watch;
@@ -19,10 +20,13 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("thumb", thumbs::handle)
         .setup(|app| {
             aurel_win::com::init_sta(); // no-op if OLE is already initialized on the UI thread
+            let disk = Arc::new(diskcache::DiskCache::new(512 * 1024 * 1024));
+            disk.start();
             app.manage(AppState {
                 shell: aurel_win::com::StaPool::new("aurel-shell", 2),
                 thumbs: Arc::new(aurel_win::com::StaPool::new("aurel-thumb", 4)),
                 images: Arc::new(aurel_win::icons::ImageCache::new(96 * 1024 * 1024)),
+                disk,
                 transfers: aurel_transfer::TransferQueue::new(),
                 pending: Arc::new(Pending::default()),
                 jobs: Default::default(),
@@ -82,6 +86,9 @@ pub fn run() {
             commands::shell::run_as_admin,
             commands::shell::open_in_explorer,
             commands::shell::properties,
+            commands::shell::properties_multi,
+            commands::shell::read_link,
+            commands::shell::elevated_op,
             commands::shell::shell_menu,
             commands::shell::start_drag,
             commands::shell::key_state,
@@ -94,6 +101,12 @@ pub fn run() {
             commands::window::new_window,
             commands::window::app_ready,
             commands::window::set_backdrop,
+            commands::window::thumb_cache_size,
+            commands::window::thumb_cache_clear,
+            commands::archive::archive_extract,
+            commands::archive::archive_copy_out,
+            commands::archive::archive_create,
+            commands::archive::archive_open_copy,
         ])
         .run(tauri::generate_context!())
         .expect("error while running AUREL");

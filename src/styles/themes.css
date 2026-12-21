@@ -1,0 +1,177 @@
+/* Palettes: colour schemes on top of light / dark, chosen in Settings → Theme.
+   They only override surface and text tokens; the accent, the glass rules and every component keep working.
+   "default" has no rules: it is the base in tokens.css. */
+
+/* ---------- Graphite: neutral grey, softer contrast ---------- */
+[data-palette="graphite"][data-theme="light"] {
+  --window-rgb: 226, 226, 229;
+  --sidebar-rgb: 220, 220, 224;
+  --content-rgb: 246, 246, 247;
+  --elevated-rgb: 250, 250, 251;
+  --surface: #fbfbfc;
+  --surface-2: #ececee;
+  --text: #232325;
+  --text-2: #5f5f64;
+  --text-3: #97979c;
+}
+[data-palette="graphite"][data-theme="dark"] {
+  --window-rgb: 22, 22, 23;
+  --sidebar-rgb: 29, 29, 31;
+  --content-rgb: 20, 20, 21;
+  --elevated-rgb: 38, 38, 40;
+  --surface: #1f1f21;
+  --surface-2: #262628;
+  --text: #e9e9eb;
+  --text-2: #9a9a9f;
+  --text-3: #66666b;
+}
+
+/* ---------- Midnight: deep blue ---------- */
+[data-palette="midnight"][data-theme="light"] {
+  --window-rgb: 230, 235, 245;
+  --sidebar-rgb: 222, 229, 242;
+  --content-rgb: 249, 251, 255;
+  --elevated-rgb: 251, 252, 255;
+  --surface: #ffffff;
+  --surface-2: #edf1fa;
+  --text: #15203a;
+  --text-2: #56627f;
+  --text-3: #97a1b8;
+  --separator: rgba(20, 40, 90, 0.1);
+  --separator-strong: rgba(20, 40, 90, 0.16);
+  --hover: rgba(30, 60, 140, 0.055);
+}
+[data-palette="midnight"][data-theme="dark"] {
+  --window-rgb: 14, 20, 35;
+  --sidebar-rgb: 18, 26, 44;
+  --content-rgb: 12, 18, 31;
+  --elevated-rgb: 28, 38, 62;
+  --surface: #172137;
+  --surface-2: #1c283f;
+  --text: #e8edf8;
+  --text-2: #98a5c2;
+  --text-3: #5e6a86;
+  --separator: rgba(160, 185, 255, 0.09);
+  --separator-strong: rgba(160, 185, 255, 0.15);
+  --hover: rgba(160, 185, 255, 0.07);
+  --selection-inactive: rgba(160, 185, 255, 0.12);
+}
+
+/* ---------- Sand: warm paper ---------- */
+[data-palette="sand"][data-theme="light"] {
+  --window-rgb: 238, 232, 222;
+  --sidebar-rgb: 232, 225, 213;
+  --content-rgb: 252, 249, 243;
+  --elevated-rgb: 253, 251, 247;
+  --surface: #fffdf8;
+  --surface-2: #f3eee5;
+  --text: #2b2620;
+  --text-2: #75685a;
+  --text-3: #aa9e8f;
+  --separator: rgba(80, 55, 20, 0.1);
+  --separator-strong: rgba(80, 55, 20, 0.17);
+  --hover: rgba(100, 70, 20, 0.05);
+  --selection-inactive: rgba(100, 70, 20, 0.08);
+}
+[data-palette="sand"][data-theme="dark"] {
+  --window-rgb: 29, 26, 22;
+  --sidebar-rgb: 36, 32, 27;
+  --content-rgb: 26, 23, 20;
+  --elevated-rgb: 48, 43, 37;
+  --surface: #27231e;
+  --surface-2: #2e2923;
+  --text: #f3ece2;
+  --text-2: #b3a693;
+  --text-3: #776c5f;
+  --separator: rgba(255, 225, 180, 0.08);
+  --separator-strong: rgba(255, 225, 180, 0.14);
+  --hover: rgba(255, 225, 180, 0.06);
+}
+
+/* ---------- Forest: green ---------- */
+[data-palette="forest"][data-theme="light"] {
+  --window-rgb: 229, 237, 231;
+  --sidebar-rgb: 221, 231, 224;
+  --content-rgb: 248, 252, 249;
+  --elevated-rgb: 250, 253, 251;
+  --surface: #ffffff;
+  --surface-2: #ecf3ee;
+  --text: #17261c;
+  --text-2: #56705e;
+  --text-3: #97ab9d;
+  --separator: rgba(20, 70, 35, 0.1);
+  --separator-strong: rgba(20, 70, 35, 0.16);
+  --hover: rgba(20, 90, 45, 0.05);
+}
+[data-palette="forest"][data-theme="dark"] {
+  --window-rgb: 16, 25, 20;
+  --sidebar-rgb: 21, 32, 26;
+  --content-rgb: 14, 22, 17;
+  --elevated-rgb: 32, 46, 38;
+  --surface: #19251e;
+  --surface-2: #1e2c24;
+  --text: #e6f1e9;
+  --text-2: #9ab1a1;
+  --text-3: #5d7364;
+  --separator: rgba(170, 255, 200, 0.08);
+  --separator-strong: rgba(170, 255, 200, 0.14);
+  --hover: rgba(170, 255, 200, 0.06);
+}
+
+/* ---------- Rose: soft pink ---------- */
+[data-palette="rose"][data-theme="light"] {
+  --window-rgb: 242, 232, 236;
+  --sidebar-rgb: 237, 225, 230;
+  --content-rgb: 255, 250, 252;
+  --elevated-rgb: 255, 251, 253;
+  --surface: #ffffff;
+  --surface-2: #f6ecf0;
+  --text: #2c1c23;
+  --text-2: #7a5d69;
+  --text-3: #b39ba5;
+  --separator: rgba(110, 30, 60, 0.09);
+  --separator-strong: rgba(110, 30, 60, 0.15);
+  --hover: rgba(140, 30, 70, 0.045);
+}
+[data-palette="rose"][data-theme="dark"] {
+  --window-rgb: 30, 21, 25;
+  --sidebar-rgb: 38, 27, 32;
+  --content-rgb: 27, 19, 23;
+  --elevated-rgb: 50, 36, 43;
+  --surface: #2a1e24;
+  --surface-2: #31232a;
+  --text: #f6e9ee;
+  --text-2: #bba1ab;
+  --text-3: #7c6470;
+  --separator: rgba(255, 190, 215, 0.08);
+  --separator-strong: rgba(255, 190, 215, 0.14);
+  --hover: rgba(255, 190, 215, 0.06);
+}
+
+/* ---------- Contrast: pure black (OLED) / pure white ---------- */
+[data-palette="oled"][data-theme="light"] {
+  --window-rgb: 244, 244, 244;
+  --sidebar-rgb: 240, 240, 240;
+  --content-rgb: 255, 255, 255;
+  --elevated-rgb: 255, 255, 255;
+  --surface: #ffffff;
+  --surface-2: #f6f6f6;
+  --text: #000000;
+  --text-2: #3d3d42;
+  --text-3: #75757b;
+  --separator: rgba(0, 0, 0, 0.14);
+  --separator-strong: rgba(0, 0, 0, 0.22);
+}
+[data-palette="oled"][data-theme="dark"] {
+  --window-rgb: 0, 0, 0;
+  --sidebar-rgb: 6, 6, 7;
+  --content-rgb: 0, 0, 0;
+  --elevated-rgb: 22, 22, 24;
+  --surface: #0e0e0f;
+  --surface-2: #151516;
+  --text: #ffffff;
+  --text-2: #b4b4b9;
+  --text-3: #75757a;
+  --separator: rgba(255, 255, 255, 0.11);
+  --separator-strong: rgba(255, 255, 255, 0.18);
+}

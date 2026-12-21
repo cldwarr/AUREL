@@ -49,11 +49,22 @@ pub fn handle<R: tauri::Runtime>(ctx: UriSchemeContext<'_, R>, request: Request<
         return responder.respond(respond(&hit));
     }
     let cache = state.images.clone();
-    state.thumbs.spawn(move || match extract(&path, size, mode) {
-        Ok(png) => {
+    // thumbnails of files with a known modification time are also kept on disk
+    let disk = (!matches!(mode, ImageMode::Icon) && !version.is_empty() && version != "0").then(|| state.disk.clone());
+    state.thumbs.spawn(move || {
+        if let Some(png) = disk.as_ref().and_then(|d| d.get(&key)) {
             let data = cache.put(key, png);
-            responder.respond(respond(&data));
+            return responder.respond(respond(&data));
         }
-        Err(_) => responder.respond(not_found()),
+        match extract(&path, size, mode) {
+            Ok(png) => {
+                if let Some(d) = &disk {
+                    d.put(&key, &png);
+                }
+                let data = cache.put(key, png);
+                responder.respond(respond(&data));
+            }
+            Err(_) => responder.respond(not_found()),
+        }
     });
 }

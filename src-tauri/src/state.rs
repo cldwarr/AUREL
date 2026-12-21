@@ -25,6 +25,8 @@ pub struct AppState {
     /// Icon and thumbnail extraction.
     pub thumbs: Arc<StaPool>,
     pub images: Arc<ImageCache>,
+    /// Thumbnails kept between launches.
+    pub disk: Arc<crate::diskcache::DiskCache>,
     pub transfers: TransferQueue,
     pub pending: Arc<Pending>,
     /// Cancellation flags of background jobs (folder size, hashing, search).

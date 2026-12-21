@@ -4,7 +4,9 @@ import { api } from "../ipc/api";
 import type { ConflictChoice, ErrorChoice } from "../ipc/types";
 import { formatDate, formatSize } from "../lib/format";
 import { extOf, parent } from "../lib/path";
-import { useTransfers } from "../state/transfers";
+import { elevatedRetryFor, useTransfers } from "../state/transfers";
+import { refreshPath } from "../state/listing";
+import { reportError } from "../state/ui";
 import { useUi } from "../state/ui";
 import { iconUrl, previewUrl } from "./FileIcon";
 
@@ -172,6 +174,7 @@ export function TransferQuestions() {
     answered(q.id);
     void api.transferAnswer(q.id, choice);
   };
+  const elevated = q.data.kind === "PermissionDenied" && q.data.path ? elevatedRetryFor(q.job, q.data.path) : null;
   return (
     <Modal onClose={() => answer("skip")}>
       <div className="dialog-icon">
@@ -181,6 +184,20 @@ export function TransferQuestions() {
       <p className="muted">{trError(q.data.message)}</p>
       {q.data.path && <p className="mono small truncate">{q.data.path}</p>}
       <div className="dialog-actions">
+        {elevated && (
+          <button
+            className="btn"
+            onClick={() => {
+              // skip it here; Windows' copy engine redoes this one item with administrator rights
+              answer("skip");
+              api
+                .elevatedOp(elevated.op, [elevated.src], elevated.destDir)
+                .then(() => refreshPath(elevated.destDir), (e) => reportError(e, tr("Retry as Administrator")));
+            }}
+          >
+            {tr("Retry as Administrator")}
+          </button>
+        )}
         <button className="btn" onClick={() => answer("abort")}>
           {tr("Stop")}
         </button>

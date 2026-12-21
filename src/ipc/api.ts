@@ -45,6 +45,8 @@ export const api = {
   startDrag: (paths: string[]) => invoke<"none" | "copy" | "move" | "link">("start_drag", { paths }),
   keyState: () => invoke<{ ctrl: boolean; shift: boolean; alt: boolean }>("key_state"),
   setBackdrop: (kind: "acrylic" | "mica" | "none") => invoke<boolean>("set_backdrop", { kind }),
+  thumbCacheSize: () => invoke<number>("thumb_cache_size"),
+  thumbCacheClear: () => invoke<number>("thumb_cache_clear"),
   listSubdirs: (path: string, includeHidden: boolean) => invoke<RawEntry[]>("list_subdirs", { path, includeHidden }),
   stat: (path: string) => invoke<RawEntry>("stat", { path }),
   details: (path: string) => invoke<Details>("details", { path }),
@@ -81,6 +83,11 @@ export const api = {
   runAsAdmin: (path: string) => invoke<void>("run_as_admin", { path }),
   openInExplorer: (path: string) => invoke<void>("open_in_explorer", { path }),
   properties: (path: string) => invoke<void>("properties", { path }),
+  propertiesMulti: (paths: string[]) => invoke<void>("properties_multi", { paths }),
+  /** Retries an operation through Windows' elevated copy engine (UAC prompt). */
+  elevatedOp: (op: "copy" | "move" | "recycle" | "delete" | "rename" | "newFolder", paths: string[], dest?: string, name?: string) =>
+    invoke<void>("elevated_op", { op, paths, dest, name }),
+  readLink: (path: string) => invoke<{ path: string; isDir: boolean; exists: boolean; arguments: string }>("read_link", { path }),
   shellMenu: (args: {
     folder: string;
     paths: string[];
@@ -103,6 +110,12 @@ export const api = {
   transferPause: (job: number) => invoke<boolean>("transfer_pause", { job }),
   transferResume: (job: number) => invoke<boolean>("transfer_resume", { job }),
   transferCancel: (job: number) => invoke<boolean>("transfer_cancel", { job }),
+  /* archives — jobs report through the transfer events */
+  archiveExtract: (path: string, dest: string, here: boolean) => invoke<number>("archive_extract", { path, dest, here }),
+  archiveCopyOut: (paths: string[], dest: string) => invoke<number>("archive_copy_out", { paths, dest }),
+  archiveCreate: (paths: string[], dest: string, name: string) => invoke<number>("archive_create", { paths, dest, name }),
+  /** Extracts a file of a browsed ZIP to a temporary read-only copy; resolves to its path. */
+  archiveOpenCopy: (path: string) => invoke<string>("archive_open_copy", { path }),
 
   newWindow: (path?: string) => invoke<void>("new_window", { path }),
   appReady: (label: string) => invoke<void>("app_ready", { label }),

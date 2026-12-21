@@ -18,7 +18,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { goUp, navigate, newFolder, refresh, setView } from "../actions";
 import { api } from "../ipc/api";
-import { crumbs, isVirtual, type Crumb } from "../lib/path";
+import { crumbs, inArchive, isVirtual, type Crumb } from "../lib/path";
 import { everythingReady, useSearch } from "../state/search";
 import { useSettings, type ViewMode } from "../state/settings";
 import { labelForPath } from "../state/system";
@@ -303,7 +303,7 @@ export function Toolbar({ pane }: { pane: PaneId }) {
         <AddressBar pane={pane} path={path} />
       </div>
       <div className="tb-group">
-        <button className="tb-btn" disabled={isVirtual(path)} onClick={() => void newFolder()} title={t("New folder (Ctrl+Shift+N)")}>
+        <button className="tb-btn" disabled={isVirtual(path) || inArchive(path)} onClick={() => void newFolder()} title={t("New folder (Ctrl+Shift+N)")}>
           <FolderPlus size={16} />
         </button>
         <div className="segmented" role="radiogroup" aria-label={t("View")}>

@@ -1,10 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
 import { useFileDrop } from "./nativeDrag";
+import { installWheelZoom } from "./zoom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Columns2, PanelLeft, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./ipc/api";
 import { ContextMenu } from "./components/ContextMenu";
+import { IconDefs } from "./components/FileIcon";
 import { BatchRenameDialog } from "./components/BatchRenameDialog";
 import { ConfirmDialog, PromptDialog, Toasts, TransferQuestions } from "./components/Dialogs";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -34,6 +36,8 @@ function useAppearance() {
   const accent = useSettings((s) => s.accent);
   const glass = useSettings((s) => s.glass);
   const material = useSettings((s) => s.material);
+  const palette = useSettings((s) => s.palette);
+  const folderColor = useSettings((s) => s.folderColor);
   const appearance = useSystem((s) => s.appearance);
   const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
   useEffect(() => {
@@ -51,6 +55,12 @@ function useAppearance() {
     root.style.setProperty("--accent-rgb", hexToRgb(color));
     void getCurrentWindow().setTheme(theme === "system" ? null : theme);
   }, [dark, glass, accent, appearance, theme]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.palette = palette;
+    if (folderColor === "accent") root.style.removeProperty("--folder-base");
+    else root.style.setProperty("--folder-base", folderColor);
+  }, [palette, folderColor]);
   useEffect(() => {
     document.documentElement.dataset.material = material;
     void api.setBackdrop(glass ? material : "none");
@@ -72,6 +82,7 @@ export default function App() {
   const setSettings = useSettings((s) => s.set);
   const panesRef = useRef<HTMLDivElement>(null);
   const dropHint = useFileDrop();
+  useEffect(() => installWheelZoom(), []);
 
   useEffect(() => {
     void listenTransfers();
@@ -169,6 +180,7 @@ export default function App() {
           )}
         </div>
       </main>
+      <IconDefs />
       <ContextMenu />
       <QuickLook />
       <ConfirmDialog />

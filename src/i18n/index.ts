@@ -85,5 +85,9 @@ export function trError(msg: string): string {
   if (m) return t("“{name}” is a reserved device name.", { name: m[1] });
   m = /^A file name can't contain (.+)\. Characters/.exec(msg);
   if (m) return t("A file name can't contain {chars}.", { chars: m[1] === "control characters" ? t("control characters") : m[1] }) + " " + t("Characters < > : \" / \\ | ? * are not allowed.");
+  m = /^Couldn't write the archive: (.+)$/.exec(msg);
+  if (m) return t("Couldn't write the archive: {error}", { error: m[1] });
+  m = /^The archive is damaged: (.+)$/.exec(msg);
+  if (m) return t("The archive is damaged: {error}", { error: m[1] });
   return ru[msg] ?? msg;
 }

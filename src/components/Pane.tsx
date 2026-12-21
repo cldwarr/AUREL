@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { refresh } from "../actions";
 import { api } from "../ipc/api";
 import { formatSize, plural } from "../lib/format";
-import { basename, displayName, isVirtual, samePath, VIRTUAL, volumeOf } from "../lib/path";
+import { basename, displayName, inArchive, isVirtual, samePath, VIRTUAL, volumeOf } from "../lib/path";
 import { useListing, type FileItem } from "../state/listing";
 import { useSearch, type SearchResult, type SearchScope } from "../state/search";
 import { useSelection, useTabSelection } from "../state/selection";
@@ -197,7 +197,7 @@ export function Pane({ pane }: { pane: PaneId }) {
   // folder sizes from Everything's index, refreshed after every (re)load of the folder
   const folderSizes = evReady && !!evStatus?.folderSizes;
   useEffect(() => {
-    if (!folderSizes || isVirtual(path) || !listing || listing.loading || listing.error) return;
+    if (!folderSizes || isVirtual(path) || inArchive(path) || !listing || listing.loading || listing.error) return;
     let live = true;
     api
       .everythingFolderSizes(path)
@@ -211,7 +211,7 @@ export function Pane({ pane }: { pane: PaneId }) {
   // watch the visible folder for changes
   useEffect(() => {
     const key = `${windowLabel}:${pane}`;
-    if (path && !isVirtual(path)) void api.watchDir(key, path);
+    if (path && !isVirtual(path) && !inArchive(path)) void api.watchDir(key, path).catch(() => undefined);
     else void api.unwatchDir(key);
   }, [path, pane]);
 
@@ -298,7 +298,14 @@ export function Pane({ pane }: { pane: PaneId }) {
       <Toolbar pane={pane} />
       {(q || filtered || tab.searchOpen) && <SearchBar pane={pane} tab={tab} path={path} ready={evReady} scope={scope} result={search} status={evStatus} useEv={useEv} />}
       <div className="pane-body">
-        <div className={`pane-content view-${tab.view}${slow || search?.loading ? " loading" : ""}`}>{content}</div>
+        {/* keyed by folder and view, so opening a folder or switching views fades the new content in;
+            Columns keeps one instance, it animates its own columns */}
+        <div
+          key={tab.view === "columns" ? `${tab.id}:columns` : `${tab.id}:${tab.view}:${searching ? "search" : path}`}
+          className={`pane-content view-${tab.view}${slow || search?.loading ? " loading" : ""}`}
+        >
+          {content}
+        </div>
         {showPreview && (!isVirtual(path) || searching) && (searching || (tab.view !== "columns" && tab.view !== "gallery")) && (
           <aside className="preview-pane" style={{ width: previewWidth }}>
             <div className="preview-resize" onMouseDown={startPreviewResize} />

@@ -1,11 +1,24 @@
 import { X } from "lucide-react";
-import { useEffect } from "react";
-import { useSettings, type ThemeChoice, type ViewMode } from "../state/settings";
+import { useEffect, useState } from "react";
+import { api } from "../ipc/api";
+import { formatSize } from "../lib/format";
+import { folderPalette } from "../lib/folderColors";
+import { ICON_MAX, ICON_MIN } from "../zoom";
+import { useSettings, type Palette, type ThemeChoice, type ViewMode } from "../state/settings";
 import { useSearch } from "../state/search";
 import { useSystem } from "../state/system";
 import { useUi } from "../state/ui";
 
 import { setLanguage, t as tr } from "../i18n";
+const PALETTES: [Palette, string][] = [
+  ["default", tr("Standard")],
+  ["graphite", tr("Graphite")],
+  ["midnight", tr("Midnight")],
+  ["sand", tr("Sand")],
+  ["forest", tr("Forest")],
+  ["rose", tr("Rose")],
+  ["oled", tr("Contrast")],
+];
 const ACCENTS = ["system", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#30d158", "#64d2ff", "#8e8e93"];
 
 /** Search & folder sizes through Everything (voidtools). */
@@ -26,6 +39,25 @@ function EverythingSection() {
       <h3>{tr("Search")}</h3>
       <Toggle checked={s.useEverything} onChange={(v) => s.set({ useEverything: v })} label={tr("Use Everything for search and folder sizes")} hint={state} />
     </section>
+  );
+}
+
+function ThumbCacheRow() {
+  const [size, setSize] = useState<number | null>(null);
+  useEffect(() => {
+    api.thumbCacheSize().then(setSize, () => setSize(null));
+  }, []);
+  return (
+    <div className="set-row">
+      <div className="grow">
+        <div>{tr("Thumbnail cache")}</div>
+        <div className="muted small">{tr("Kept on disk so thumbnails appear instantly after a restart.")}</div>
+      </div>
+      <span className="muted tnum">{size === null ? "—" : formatSize(size)}</span>
+      <button className="btn" disabled={!size} onClick={() => api.thumbCacheClear().then(() => setSize(0), () => undefined)}>
+        {tr("Clear")}
+      </button>
+    </div>
   );
 }
 
@@ -93,6 +125,29 @@ export function SettingsDialog() {
                 ))}
               </div>
             </div>
+            <div className="set-row stack">
+              <div className="grow">{tr("Color scheme")}</div>
+              <div className="theme-cards">
+                {PALETTES.map(([id, label]) => (
+                  <button key={id} className={`theme-card${s.palette === id ? " on" : ""}`} onClick={() => s.set({ palette: id })} title={label}>
+                    {/* the card carries the palette and mode itself, so it previews the real colours */}
+                    <span className="tc-art" data-palette={id} data-theme={document.documentElement.dataset.theme}>
+                      <span className="tc-side">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      <span className="tc-main">
+                        <i className="tc-accent" />
+                        <i />
+                        <i />
+                      </span>
+                    </span>
+                    <span className="tc-label">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="set-row">
               <div className="grow">{tr("Accent color")}</div>
               <div className="swatches">
@@ -107,6 +162,23 @@ export function SettingsDialog() {
                     {a === "system" && <span className="swatch-auto">A</span>}
                   </button>
                 ))}
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="grow">
+                <div>{tr("Folder colour")}</div>
+                <div className="muted small">{tr("Single folders: right-click → Folder Colour.")}</div>
+              </div>
+              <div className="swatches">
+                <button className={`swatch${s.folderColor === "accent" ? " on" : ""}`} style={{ background: "var(--accent)" }} title={tr("Same as accent")} onClick={() => s.set({ folderColor: "accent" })}>
+                  <span className="swatch-auto">A</span>
+                </button>
+                {folderPalette.map((c) => (
+                  <button key={c.value} className={`swatch${s.folderColor === c.value ? " on" : ""}`} style={{ background: c.value }} title={c.label} onClick={() => s.set({ folderColor: c.value })} />
+                ))}
+                <label className={`swatch custom${s.folderColor !== "accent" && !folderPalette.some((c) => c.value === s.folderColor) ? " on" : ""}`} title={tr("Custom colour…")}>
+                  <input type="color" value={s.folderColor.startsWith("#") ? s.folderColor : "#f5b83d"} onChange={(e) => s.set({ folderColor: e.target.value })} />
+                </label>
               </div>
             </div>
             <div className="set-row">
@@ -147,6 +219,7 @@ export function SettingsDialog() {
             />
             <Toggle checked={s.showExtensions} onChange={(v) => s.set({ showExtensions: v })} label={tr("Show file name extensions")} />
             <Toggle checked={s.foldersFirst} onChange={(v) => s.set({ foldersFirst: v })} label={tr("Keep folders on top")} />
+            <Toggle checked={s.openZipAsFolder} onChange={(v) => s.set({ openZipAsFolder: v })} label={tr("Open ZIP archives like folders")} />
             <Toggle
               checked={s.confirmPermanentDelete}
               onChange={(v) => s.set({ confirmPermanentDelete: v })}
@@ -168,12 +241,13 @@ export function SettingsDialog() {
             </div>
             <div className="set-row">
               <div className="grow">{tr("Icon size")}</div>
-              <input type="range" min={48} max={192} step={8} value={s.iconSize} onChange={(e) => s.set({ iconSize: Number(e.target.value) })} />
+              <input type="range" min={ICON_MIN} max={ICON_MAX} step={8} value={s.iconSize} onChange={(e) => s.set({ iconSize: Number(e.target.value) })} />
               <span className="muted tnum" style={{ width: 44, textAlign: "right" }}>
                 {s.iconSize}{tr("px")}
               </span>
             </div>
             <Toggle checked={s.restoreSession} onChange={(v) => s.set({ restoreSession: v })} label={tr("Restore tabs on startup")} />
+            <ThumbCacheRow />
           </section>
           <EverythingSection />
           <div className="settings-foot">

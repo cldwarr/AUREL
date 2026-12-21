@@ -106,6 +106,8 @@ export type MenuOutcome =
   | { type: "extra"; value: string };
 
 export type OpKind = "copy" | "move";
+/** Kinds of background jobs shown in Transfers. */
+export type JobOp = OpKind | "extract" | "compress";
 
 export interface TransferProgress {
   phase: "preparing" | "running" | "paused" | "done";
@@ -138,6 +140,8 @@ export interface TransferReport {
   errors: FsError[];
   cancelled: boolean;
   created: string[];
+  /** archive jobs: entries that were not written (links, unsafe paths) */
+  skippedNames?: string[];
 }
 
 /* ---------- Everything (voidtools) ---------- */

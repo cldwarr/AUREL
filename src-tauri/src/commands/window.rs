@@ -67,3 +67,16 @@ pub fn app_ready(app: AppHandle, label: String) {
         let _ = w.set_focus();
     }
 }
+
+/// Bytes used by the on-disk thumbnail cache.
+#[tauri::command]
+pub fn thumb_cache_size(state: tauri::State<'_, crate::state::AppState>) -> u64 {
+    state.disk.size()
+}
+
+/// Deletes the on-disk thumbnail cache; resolves to the bytes freed.
+#[tauri::command]
+pub async fn thumb_cache_clear(state: tauri::State<'_, crate::state::AppState>) -> Result<u64, ()> {
+    let disk = state.disk.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || disk.clear()).await.unwrap_or(0))
+}

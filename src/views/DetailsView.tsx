@@ -74,14 +74,15 @@ interface RowProps {
   showExtensions: boolean;
   h: ReturnType<typeof useItemHandlers>;
   iconSize: number;
+  width: number;
 }
 
-const Row = memo(function Row({ item, columns, selected, focused, renaming, tabId, top, height, index, showExtensions, h, iconSize }: RowProps) {
+const Row = memo(function Row({ item, columns, selected, focused, renaming, tabId, top, height, index, showExtensions, h, iconSize, width }: RowProps) {
   const cut = useIsCut(item.path);
   return (
     <div
       className={`row${selected ? " selected" : ""}${focused ? " focused" : ""}${index % 2 ? " odd" : ""}${cut || item.hidden ? " dim" : ""}`}
-      style={{ transform: `translateY(${top}px)`, height }}
+      style={{ transform: `translateY(${top}px)`, height, width }}
       onMouseDown={(e) => h.onItemMouseDown(e, item)}
       onClick={(e) => h.onItemClick(e, item)}
       onDoubleClick={(e) => h.onItemDoubleClick(e, item)}
@@ -145,13 +146,19 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching 
     if (i >= 0) virt.scrollToIndex(i, { align: "auto" });
   }, [sel.focus]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const totalWidth = columns.reduce((a, c) => a + c.width, 0) + 24;
+  const columnsWidth = columns.reduce((a, c) => a + c.width, 0);
+  const totalWidth = columnsWidth + 24;
+  // rows end where the columns end, like Explorer: the empty area to their right is background,
+  // so a drag there starts a rubber band instead of grabbing a row
+  const rowWidth = columnsWidth + 12;
+  const ROW_LEFT = 6;
 
   const marquee = useMarquee(
     scrollRef,
     tab.id,
     (r) => {
       const out: string[] = [];
+      if (r.x > ROW_LEFT + rowWidth || r.x + r.w < ROW_LEFT) return out;
       const a = Math.max(0, Math.floor(r.y / rowH));
       const b = Math.min(items.length - 1, Math.floor((r.y + r.h) / rowH));
       for (let i = a; i <= b; i++) out.push(items[i].path);
@@ -253,6 +260,7 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching 
                 showExtensions={showExtensions}
                 h={h}
                 iconSize={compact ? 16 : 18}
+                width={rowWidth}
               />
             );
           })}

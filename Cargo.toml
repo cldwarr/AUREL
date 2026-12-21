@@ -1,6 +1,6 @@
 ﻿[workspace]
 resolver = "2"
-members = ["crates/aurel-fs", "crates/aurel-transfer", "crates/aurel-win", "src-tauri"]
+members = ["crates/aurel-fs", "crates/aurel-transfer", "crates/aurel-win", "crates/aurel-archive", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ license = "Proprietary"
 
 [workspace.dependencies]
 aurel-fs = { path = "crates/aurel-fs" }
+aurel-archive = { path = "crates/aurel-archive" }
 aurel-transfer = { path = "crates/aurel-transfer" }
 aurel-win = { path = "crates/aurel-win" }
 serde = { version = "1", features = ["derive"] }

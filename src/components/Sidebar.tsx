@@ -5,10 +5,10 @@ import { api } from "../ipc/api";
 import { formatSize } from "../lib/format";
 import { basename, isVirtual, samePath, VIRTUAL } from "../lib/path";
 import { useSettings, type SidebarLink, type SidebarSection } from "../state/settings";
-import { knownLabel, resolveLink, useSystem } from "../state/system";
+import { folderGlyphOf, knownLabel, resolveLink, useSystem } from "../state/system";
 import { promptDialog, reportError, useUi, type MenuItem } from "../state/ui";
 import { currentPath, useWorkspace } from "../state/workspace";
-import { FolderIcon, type FolderGlyph } from "./FileIcon";
+import { FolderIcon, FolderSymbol, glyphColors, useFolderColor, type Glyph } from "./FileIcon";
 import { DRAG_MIME, readDrag } from "./dnd";
 
 import { t } from "../i18n";
@@ -103,6 +103,14 @@ function Section({ id, title, children, onAdd }: { id: string; title: string; ch
   );
 }
 
+/** Known folders get Explorer-style coloured symbols; pinned folders show their folder (with colour and emblem). */
+function LinkIcon({ path, knownId }: { path: string; knownId?: string }) {
+  const color = useFolderColor(path);
+  const glyph = (knownId as Glyph | undefined) ?? folderGlyphOf(path);
+  if (glyph && glyph !== "link" && glyphColors[glyph]) return <FolderSymbol glyph={glyph} size={17} />;
+  return <FolderIcon size={17} color={color} />;
+}
+
 const DriveIcon = ({ kind }: { kind: string }) =>
   kind === "removable" ? <Usb size={16} /> : kind === "network" ? <Server size={16} /> : kind === "optical" ? <Disc3 size={16} /> : <HardDrive size={16} />;
 
@@ -187,7 +195,7 @@ export function Sidebar() {
         label={label}
         path={path}
         active={samePath(current, path)}
-        icon={<FolderIcon size={17} glyph={(knownId as FolderGlyph) ?? undefined} />}
+        icon={<LinkIcon path={path} knownId={knownId} />}
         onContext={linkMenu(l, sectionId)}
         draggableId={l.id}
         onReorder={onReorder}

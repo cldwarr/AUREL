@@ -21,7 +21,7 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
     setPos({ x: Math.max(6, nx), y: ny, ready: true });
   }, [x, y, depth]);
 
-  const enabled = (i: number) => items[i] && !items[i].separator && !items[i].disabled;
+  const enabled = (i: number) => items[i] && !items[i].separator && !items[i].disabled && !items[i].swatches;
 
   const openSub = (i: number) => {
     const el = ref.current?.children[i] as HTMLElement | undefined;
@@ -72,6 +72,25 @@ function MenuList({ items, x, y, onClose, depth = 0 }: { items: MenuItem[]; x: n
         {items.map((it, i) =>
           it.separator ? (
             <div key={it.id} className="menu-sep" role="separator" />
+          ) : it.swatches ? (
+            <div key={it.id} className="menu-swatches" role="group" aria-label={it.label} onMouseEnter={() => setActive(-1)}>
+              <span className="menu-swatches-label">{it.label}</span>
+              <span className="menu-swatches-row">
+                {it.swatches.map((sw) => (
+                  <button
+                    key={sw.value ?? "none"}
+                    className={`mswatch${sw.selected ? " selected" : ""}${sw.value === null ? " none" : ""}`}
+                    style={{ background: sw.color }}
+                    title={sw.label}
+                    aria-label={sw.label}
+                    onClick={() => {
+                      onClose();
+                      it.onSwatch?.(sw.value);
+                    }}
+                  />
+                ))}
+              </span>
+            </div>
           ) : (
             <div
               key={it.id}

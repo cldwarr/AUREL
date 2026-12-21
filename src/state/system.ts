@@ -75,3 +75,41 @@ export function labelForPath(path: string): string | undefined {
 }
 
 export const knownLabel = (id: string) => knownLabels[id] ?? id;
+
+/** Folders inside the user profile that Explorer draws with their own icon. */
+const profileGlyphs: Record<string, string> = {
+  contacts: "contacts",
+  favorites: "favorites",
+  links: "links",
+  "saved games": "games",
+  searches: "searches",
+  "3d objects": "objects3d",
+  onedrive: "cloud",
+};
+const picturesGlyphs: Record<string, string> = { screenshots: "screenshots", "camera roll": "screenshots", "saved pictures": "pictures" };
+
+let glyphCache = new Map<string, string | undefined>();
+let glyphCacheFor: unknown = null;
+
+/** Emblem for special folders (known folders, profile folders such as Saved Games, Screenshots). */
+export function folderGlyphOf(path: string): import("../components/FileIcon").FolderGlyph {
+  const known = sys().known;
+  if (glyphCacheFor !== known) {
+    glyphCache = new Map();
+    glyphCacheFor = known;
+  }
+  const lower = path.toLowerCase().replace(/\\+$/, "");
+  if (glyphCache.has(lower)) return glyphCache.get(lower) as never;
+  let out: string | undefined;
+  for (const [id, p] of Object.entries(known)) if (p && p.toLowerCase() === lower) out = id;
+  if (!out) {
+    const cut = lower.lastIndexOf("\\");
+    const parent = lower.slice(0, cut);
+    const name = lower.slice(cut + 1);
+    if (known.home && parent === known.home.toLowerCase()) out = profileGlyphs[name] ?? (name.startsWith("onedrive") ? "cloud" : undefined);
+    else if (known.pictures && parent === known.pictures.toLowerCase()) out = picturesGlyphs[name];
+  }
+  if (glyphCache.size > 5000) glyphCache.clear();
+  glyphCache.set(lower, out);
+  return out as never;
+}
