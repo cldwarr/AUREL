@@ -5,6 +5,7 @@ import { extOf, isItemList, isServerRoot, isShellPath, isVirtual, join, parent, 
 import { recentEntries } from "../lib/recent";
 import { pathsWithTag, pruneTags } from "../lib/tags";
 import { everythingReady, useSearch } from "./search";
+import { refreshBranches } from "./tree";
 
 export interface FileItem {
   name: string;
@@ -24,6 +25,8 @@ export interface FileItem {
   location?: string;
   /** Recent view: when the item was last opened (Unix ms). */
   opened?: number;
+  /** List view: how many folders opened in place it lies in (see state/tree.ts). */
+  depth?: number;
 }
 
 export function toItem(dir: string, e: RawEntry): FileItem {
@@ -257,7 +260,7 @@ export async function refreshPath(path: string): Promise<void> {
   const { byKey, load } = useListing.getState();
   // search results may contain the changed items too
   useSearch.getState().rerunAll();
-  await Promise.all(Object.entries(byKey).map(([key, l]) => (samePath(l.path, path) ? load(key, l.path, { soft: true }) : undefined)));
+  await Promise.all([refreshBranches(path), ...Object.entries(byKey).map(([key, l]) => (samePath(l.path, path) ? load(key, l.path, { soft: true }) : undefined))]);
 }
 
 const pace = new Map<string, { free: number; timer: boolean; reading: boolean; again: boolean }>();

@@ -33,10 +33,11 @@
   --sp-6: 16px;
   --sp-7: 24px;
 
-  --titlebar-h: 40px;
-  --toolbar-h: 44px;
+  --toolbar-h: 52px;
+  /* height of the toolbar's round-ended groups */
+  --lg-h: 34px;
   --row-h: 28px;
-  --status-h: 26px;
+  --status-h: 28px;
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
@@ -69,6 +70,12 @@
   --press: rgba(0, 0, 0, 0.08);
   --selection-inactive: rgba(0, 0, 0, 0.075);
   --field: rgba(0, 0, 0, 0.045);
+  /* toolbar groups, the chosen one in them, the chosen row of the sidebar, stripes of a list */
+  --cap: rgba(0, 0, 0, 0.045);
+  --cap-edge: rgba(0, 0, 0, 0.06);
+  --cap-on: rgba(0, 0, 0, 0.1);
+  --sb-on: rgba(0, 0, 0, 0.085);
+  --stripe: rgba(0, 0, 0, 0.032);
   --field-focus: #ffffff;
   --shadow-pop: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 8px 28px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
   --shadow-dialog: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 24px 64px rgba(0, 0, 0, 0.22);
@@ -101,6 +108,11 @@
   --press: rgba(255, 255, 255, 0.1);
   --selection-inactive: rgba(255, 255, 255, 0.1);
   --field: rgba(255, 255, 255, 0.07);
+  --cap: rgba(255, 255, 255, 0.085);
+  --cap-edge: rgba(255, 255, 255, 0.09);
+  --cap-on: rgba(255, 255, 255, 0.15);
+  --sb-on: rgba(255, 255, 255, 0.12);
+  --stripe: rgba(255, 255, 255, 0.042);
   --field-focus: rgba(255, 255, 255, 0.1);
   --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 10px 32px rgba(0, 0, 0, 0.5);
   --shadow-dialog: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 24px 70px rgba(0, 0, 0, 0.6);

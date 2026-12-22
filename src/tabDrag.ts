@@ -38,11 +38,14 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const tabsIn = (strip: Element) => [...strip.querySelectorAll<HTMLElement>(".tab:not(.closing)")];
 
-/** The gap between tabs at a point of this window (CSS px), or null when no strip is there. */
-function slotAt(x: number, y: number): TabSlot | null {
+/** The gap between tabs at a point of this window (CSS px), or null when no strip is there. A pane with one
+ *  tab shows no strip: there the toolbar takes tabs too, except from the pane itself (`own`). */
+function slotAt(x: number, y: number, own?: PaneId): TabSlot | null {
   for (const strip of document.querySelectorAll<HTMLElement>(".tabstrip")) {
     const r = strip.getBoundingClientRect();
-    if (x < r.left || x > r.right || y < r.top - TEAR || y > r.bottom + 6) continue;
+    const single = tabsIn(strip).length < 2 && strip.dataset.strip !== own;
+    const top = single ? (strip.parentElement?.getBoundingClientRect().top ?? r.top) : r.top - TEAR;
+    if (x < r.left || x > r.right || y < top || y > r.bottom + 6) continue;
     const at = tabsIn(strip).findIndex((el) => {
       const b = el.getBoundingClientRect();
       return x < b.left + b.width / 2;
@@ -174,7 +177,7 @@ export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, t
     asking = false;
     if (phase !== "out") return;
     over = at;
-    const here = at?.label === self ? slotAt(at.x, at.y) : null;
+    const here = at?.label === self ? slotAt(at.x, at.y, pane) : null;
     if (here && here.pane === pane) {
       void api.tabGhostHide();
       enterStrip();
@@ -222,12 +225,13 @@ export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, t
       told = null; // the drop clears its mark itself
       if (await give(at, live)) return void leave(pane, live.id);
     } else {
-      const here = at ? slotAt(at.x, at.y) : null;
+      const here = at ? slotAt(at.x, at.y, pane) : null;
       if (here && here.pane !== pane) return ws().moveTabToPane(pane, live.id, here.pane, here.index);
       if (here) return;
     }
-    const first = document.querySelector(".tabstrip[data-strip='left'] .tab")?.getBoundingClientRect();
-    const hold = { x: (first?.left ?? 240) + Math.min(grab.x, 150), y: (first?.top ?? 8) + grab.y };
+    // the new window hangs on the cursor by its title
+    const title = document.querySelector("[data-pane='left'] .tb-title")?.getBoundingClientRect();
+    const hold = { x: (title?.left ?? 320) + 40, y: 26 };
     const only = ws().panes[pane].tabs.length === 1 && !(ws().dual || pane === "right");
     if (only) return api.windowToCursor(hold);
     const maximized = await getCurrentWindow().isMaximized();

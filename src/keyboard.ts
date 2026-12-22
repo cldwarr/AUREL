@@ -24,11 +24,13 @@ import {
 import { nativeMenu, itemMenu, backgroundMenu } from "./menus";
 import { useSelection } from "./state/selection";
 import { useSettings, type ViewMode } from "./state/settings";
+import { canOpenInPlace, closeBranch, isOpen, openBranch } from "./state/tree";
+import { parent } from "./lib/path";
 import { ui } from "./state/ui";
 import { gridColumns } from "./views/interactions";
 import { ws } from "./state/workspace";
 
-const VIEWS: ViewMode[] = ["icons", "list", "details", "columns", "gallery"];
+const VIEWS: ViewMode[] = ["icons", "details", "columns", "gallery", "list"];
 
 let typeAhead = "";
 let typeTimer: number | undefined;
@@ -45,6 +47,22 @@ function moveFocus(delta: number, extend: boolean, absolute?: "home" | "end") {
   const store = useSelection.getState();
   if (extend) store.select(tab.id, path, "range", items.map((i) => i.path));
   else store.select(tab.id, path, "replace");
+}
+
+/** → opens the focused folder in place, ← closes it or goes to the folder the item lies in. */
+function stepTree(tab: string, open: boolean) {
+  const { items, sel, path } = ctx();
+  const item = items.find((i) => i.path === sel.focus);
+  if (!item || item.location || !canOpenInPlace(path)) return;
+  const isIn = isOpen(tab, item.path);
+  if (open && item.isDir) {
+    if (!isIn) void openBranch(tab, path, item);
+    else moveFocus(1, false);
+  } else if (!open && isIn) closeBranch(tab, item.path);
+  else if (!open && item.depth) {
+    const up = parent(item.path);
+    if (up) useSelection.getState().select(tab, up, "replace");
+  }
 }
 
 function pageSize() {
@@ -164,6 +182,10 @@ export function installKeyboard() {
         if (selected.length === 1 && selected[0].isDir) openItem(selected[0]);
         return;
       }
+    }
+    if ((key === "ArrowRight" || key === "ArrowLeft") && (view === "details" || view === "list") && !ctrl && !e.altKey) {
+      handled();
+      return stepTree(tab.id, key === "ArrowRight");
     }
     if (key === "ArrowDown") return handled(), moveFocus(view === "gallery" ? 1 : cols, ext);
     if (key === "ArrowUp") return handled(), moveFocus(view === "gallery" ? -1 : -cols, ext);

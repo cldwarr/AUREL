@@ -2,7 +2,6 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FileIcon } from "../components/FileIcon";
-import { useBottomSpace } from "../components/liquid/Glass";
 import { InfoPanel } from "../components/InfoPanel";
 import { api } from "../ipc/api";
 import { crumbs, isVirtual, samePath } from "../lib/path";
@@ -90,8 +89,7 @@ const ROW = 26;
 /** The rows of one column that are on screen; `reveal` is the path to keep in view (in this column only). */
 function useColumnRows(items: FileItem[], reveal: string | null | undefined) {
   const ref = useRef<HTMLDivElement>(null);
-  const space = useBottomSpace();
-  const virt = useVirtualizer({ count: items.length, getScrollElement: () => ref.current, estimateSize: () => ROW, overscan: 10, paddingStart: 4, paddingEnd: 4 + space, scrollPaddingEnd: space });
+  const virt = useVirtualizer({ count: items.length, getScrollElement: () => ref.current, estimateSize: () => ROW, overscan: 10, paddingStart: 4, paddingEnd: 4 });
   const at = useMemo(() => (reveal ? items.findIndex((i) => samePath(i.path, reveal)) : -1), [items, reveal]);
   useEffect(() => {
     if (at >= 0) virt.scrollToIndex(at, { align: "auto" });

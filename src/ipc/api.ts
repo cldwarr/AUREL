@@ -66,6 +66,8 @@ export const api = {
   },
   /** Native OLE drag of files (to other apps or back into AUREL). */
   startDrag: (paths: string[]) => invoke<"none" | "copy" | "move" | "link">("start_drag", { paths }),
+  share: (paths: string[], title: string) => invoke<void>("share", { items: paths, title }),
+  eject: (path: string) => invoke<void>("eject", { path }),
   keyState: () => invoke<{ ctrl: boolean; shift: boolean; alt: boolean }>("key_state"),
   setBackdrop: (kind: "acrylic" | "mica" | "none") => invoke<boolean>("set_backdrop", { kind }),
   thumbCacheSize: () => invoke<number>("thumb_cache_size"),

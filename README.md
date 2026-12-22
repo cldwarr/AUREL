@@ -15,9 +15,15 @@
 
 Download `AUREL_…_x64-setup.exe` from the [latest release](https://github.com/cldwarr/AUREL/releases/latest) and run it: no administrator rights needed. AUREL then updates itself (Settings → Updates). The installer is not signed with a paid certificate, so Windows SmartScreen may ask first: **More info → Run anyway**.
 
+## At home at once
+
+One calm row of tools, the folder's name in the title, a plain sidebar, a striped list: if you know Finder, you know AUREL. Folders open in place with <kbd>→</kbd>, the path at the bottom takes files you drop on it, and drives have an eject button. From Explorer come drive letters, the Windows context menu, the path you can type and <kbd>F2</kbd>.
+
+<p align="center"><img src="docs/screenshots/en/dark.webp" alt="The list with a folder opened in place and the preview pane, dark theme" width="860"></p>
+
 ## Glass, your way
 
-Buttons, tabs, menus and dialogs are real refracting glass, drawn on the GPU. Ten backgrounds, five of them neutral, or your own wallpaper; ten colour schemes, light and dark, any accent, any folder colour. Prefer it quieter? Switch to Transparent, Mica or Solid.
+Buttons, tabs, menus and dialogs are real refracting glass, drawn on the GPU; the sidebar and the files stay flat and quiet. Ten backgrounds, five of them neutral, or your own wallpaper; ten colour schemes, light and dark, any accent, any folder colour. Prefer it quieter? Switch to Transparent, Mica or Solid.
 
 <p align="center"><img src="docs/screenshots/backgrounds.webp" alt="Glass, your way" width="860"></p>
 <p align="center"><img src="docs/screenshots/en/settings.webp" alt="Glass, your way" width="860"></p>
@@ -42,13 +48,11 @@ Replace, add, number or change case, with regular expressions and a live preview
 
 ## Everything it does
 
-<p align="center"><img src="docs/screenshots/en/dark.webp" alt="Details with the preview pane, dark theme, Aurora background" width="860"></p>
-
 | | |
 | --- | --- |
-| **Views** | Icons, List, Details, Columns and Gallery, smooth with 100,000 items in a folder |
+| **Views** | Icons, List, Columns, Gallery and Compact List, smooth with 100,000 items in a folder; folders open in place |
 | **Tabs and windows** | Reorder, tear off, merge back, dual pane, sessions restored on start |
-| **Files** | A queue for copying and moving with pause and conflict questions; the real Recycle Bin, clipboard and Windows context menu |
+| **Files** | A queue for copying and moving with pause and conflict questions; the real Recycle Bin, clipboard, share sheet and Windows context menu |
 | **Search** | AUREL's own instant index, or [Everything](https://www.voidtools.com/) if it is running; filters by kind, size and date; search inside files |
 | **Look inside** | Quick Look on <kbd>Space</kbd>, preview pane, ZIP archives as folders |
 | **Order** | Colour tags, folder colours, duplicate finder, folder sizes |
@@ -63,6 +67,8 @@ Replace, add, number or change case, with regular expressions and a live preview
 | <kbd>Ctrl</kbd>+<kbd>T</kbd> / <kbd>Ctrl</kbd>+<kbd>W</kbd> | New tab / close tab |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | Reopen a closed tab |
 | <kbd>Space</kbd> | Quick Look |
+| <kbd>→</kbd> / <kbd>←</kbd> | Open / close a folder in the list |
+| <kbd>Ctrl</kbd>+<kbd>L</kbd> | Type a path |
 | <kbd>F2</kbd> | Rename (several items: batch rename) |
 | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>5</kbd> | Switch view |
 | <kbd>Ctrl</kbd>+<kbd>wheel</kbd> | Icon size |

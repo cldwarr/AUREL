@@ -21,6 +21,7 @@ pub mod preview_rect {
 }
 pub mod recent;
 pub mod recycle;
+pub mod share;
 pub mod shell;
 pub mod theme;
 pub mod wsearch;

@@ -14,6 +14,7 @@ import { useSelection, useTabSelection } from "../state/selection";
 import { useSettings } from "../state/settings";
 import { labelForPath, useSystem } from "../state/system";
 import { useUi } from "../state/ui";
+import { canOpenInPlace, keepTree } from "../state/tree";
 import { useVisibleItems } from "../state/view";
 import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/workspace";
 import type { EverythingStatus } from "../ipc/types";
@@ -23,9 +24,9 @@ import { GalleryView } from "../views/GalleryView";
 import { IconView } from "../views/IconView";
 import { NetworkView, RecycleBinView, ThisPCView } from "../views/PlacesViews";
 import { InfoPanel } from "./InfoPanel";
+import { PathBar } from "./PathBar";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
-import { Glass } from "./liquid/Glass";
 import { Segmented } from "./liquid/controls";
 
 import { t, trError } from "../i18n";
@@ -39,22 +40,21 @@ function useActiveTab(pane: PaneId) {
   });
 }
 
-function StatusBar({ items, total, selected, path, loading, hiddenCount, search }: { items: FileItem[]; total: number; selected: FileItem[]; path: string; loading: boolean; hiddenCount: number; search?: SearchResult }) {
+function StatusBar({ pane, items, selected, path, loading, hiddenCount, search }: { pane: PaneId; items: FileItem[]; selected: FileItem[]; path: string; loading: boolean; hiddenCount: number; search?: SearchResult }) {
   const drive = useSystem((s) => s.drives.find((d) => !isVirtual(path) && volumeOf(d.path) === volumeOf(path)));
   const selSize = selected.reduce((a, i) => a + (i.isDir && !i.sizeKnown ? 0 : i.size), 0);
   return (
     <div className="statusbar tnum" data-glass-host="">
-      <Glass look="pill" />
-      <span>
+      <PathBar pane={pane} path={path} selected={selected.length === 1 ? selected[0] : undefined} />
+      {loading && <span className="status-loading" />}
+      <span className="status-text">
         {selected.length > 0
           ? t("{items} selected{size} of {total}", { items: plural(selected.length, "item"), size: selSize ? ` · ${formatSize(selSize)}` : "", total: items.length })
           : plural(items.length, search ? "result" : "item")}
         {search && search.total > search.items.length && <span className="muted"> · {t("first {n} of {total}", { n: search.items.length, total: search.total })}</span>}
-        {!search && hiddenCount > 0 && items.length !== total && <span className="muted"> · {t("{n} hidden", { n: hiddenCount })}</span>}
+        {!search && hiddenCount > 0 && <span className="muted"> · {t("{n} hidden", { n: hiddenCount })}</span>}
+        {drive?.ready && drive.total > 0 && <span className="muted"> · {t("{size} available", { size: formatSize(drive.free) })}</span>}
       </span>
-      {loading && <span className="status-loading" />}
-      <span className="grow" />
-      {drive?.ready && drive.total > 0 && <span className="muted">{t("{size} available", { size: formatSize(drive.free) })}</span>}
     </div>
   );
 }
@@ -221,7 +221,8 @@ export function Pane({ pane }: { pane: PaneId }) {
   const contents = !!tab.searchContents;
   const searching = !filterOnly && (q.length > 0 || filtered);
   const search = useSearch((s) => (searching ? s.byTab[tab.id] : undefined));
-  const items = useVisibleItems(tab.id, tab.sort, tab.query, searching ? (search?.items ?? NO_ITEMS) : undefined, filters);
+  const listView = tab.view === "details" || tab.view === "list";
+  const items = useVisibleItems(tab.id, tab.sort, tab.query, searching ? (search?.items ?? NO_ITEMS) : undefined, filters, listView);
   const sel = useTabSelection(tab.id);
   const showPreview = useSettings((s) => s.showPreview);
   const previewWidth = useSettings((s) => s.previewWidth);
@@ -238,6 +239,7 @@ export function Pane({ pane }: { pane: PaneId }) {
       useSelection.getState().clear(tab.id);
       if (useUi.getState().renaming?.tab === tab.id) useUi.getState().set({ renaming: null });
     }
+    keepTree(tab.id, path);
     void useListing.getState().load(tab.id, path, { soft: !!same });
     lastPath.current = path;
   }, [tab.id, path]);
@@ -286,7 +288,7 @@ export function Pane({ pane }: { pane: PaneId }) {
   const selectedItems = useMemo(() => (sel.selected.size ? items.filter((i) => sel.selected.has(i.path)) : NO_ITEMS), [items, sel.selected]);
   const total = listing?.items.length ?? 0;
   // only items hidden by the hidden/system settings, not ones a query or filter leaves out
-  const hiddenCount = q || filtered ? 0 : total - items.length;
+  const hiddenCount = q || filtered ? 0 : total - items.reduce((n, i) => (i.depth ? n : n + 1), 0);
 
   let content: React.ReactNode;
   if (searching) {
@@ -315,7 +317,7 @@ export function Pane({ pane }: { pane: PaneId }) {
         content = <IconView {...props} />;
         break;
       case "list":
-        content = <DetailsView {...props} compact searching={list} />;
+        content = <DetailsView {...props} compact searching={list} tree={canOpenInPlace(path)} />;
         break;
       case "columns":
         content = <ColumnView {...props} version={listing?.version ?? 0} />;
@@ -324,7 +326,7 @@ export function Pane({ pane }: { pane: PaneId }) {
         content = <GalleryView {...props} />;
         break;
       default:
-        content = <DetailsView {...props} searching={list} />;
+        content = <DetailsView {...props} searching={list} tree={canOpenInPlace(path)} />;
     }
     if (!listing?.loading && items.length === 0 && tab.view !== "columns") {
       content = (
@@ -356,8 +358,8 @@ export function Pane({ pane }: { pane: PaneId }) {
 
   return (
     <section className={`pane${isActive ? " active" : ""}${dual ? " dual" : ""}`} onMouseDown={() => useWorkspace.getState().setActivePane(pane)}>
-      <TabStrip pane={pane} />
       <Toolbar pane={pane} />
+      <TabStrip pane={pane} />
       {(q || filtered || tab.searchOpen) && <SearchBar pane={pane} tab={tab} path={path} filterOnly={filterOnly} scope={scope} result={search} status={evStatus} />}
       <div className="pane-body">
         {/* keyed by folder and view, so opening a folder or switching views fades the new content in;
@@ -376,7 +378,7 @@ export function Pane({ pane }: { pane: PaneId }) {
         )}
       </div>
       {(!isVirtual(path) || searching || list || shell) && (
-        <StatusBar items={items} total={total} selected={selectedItems} path={path} loading={searching ? !!search?.loading : !!listing?.loading} hiddenCount={hiddenCount} search={searching ? search : undefined} />
+        <StatusBar pane={pane} items={items} selected={selectedItems} path={path} loading={searching ? !!search?.loading : !!listing?.loading} hiddenCount={hiddenCount} search={searching ? search : undefined} />
       )}
     </section>
   );

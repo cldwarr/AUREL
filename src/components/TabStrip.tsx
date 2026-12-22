@@ -1,11 +1,11 @@
 import { Plus, X } from "lucide-react";
 import { memo, useRef } from "react";
 import { basename, isVirtual, virtualLabel } from "../lib/path";
-import { folderGlyphOf, labelForPath } from "../state/system";
+import { useSettings } from "../state/settings";
+import { labelForPath } from "../state/system";
 import { reportError, useUi } from "../state/ui";
 import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/workspace";
 import { beginTabDrag, tabToNewWindow, useTabSlot } from "../tabDrag";
-import { FolderIcon, FolderSymbol, useFolderColor } from "./FileIcon";
 
 import { t as tr } from "../i18n";
 import { Glass } from "./liquid/Glass";
@@ -42,18 +42,14 @@ export function tabTitle(t: Tab) {
   return labelForPath(p) ?? basename(p);
 }
 
-function TabIcon({ path }: { path: string }) {
-  const color = useFolderColor(path ?? "");
-  const glyph = path && !isVirtual(path) ? folderGlyphOf(path) : undefined;
-  if (glyph && glyph !== "link") return <FolderSymbol glyph={glyph} size={14} />;
-  return <FolderIcon size={14} color={color} />;
-}
-
+/** The row of tabs under the toolbar. With one tab it is only there when the settings ask for it, or
+ *  while a tab from elsewhere is held over the pane; its element stays, the drag code looks for it. */
 export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
   const tabs = useWorkspace((s) => s.panes[pane].tabs);
   const active = useWorkspace((s) => s.panes[pane].active);
   const w = useWorkspace.getState;
   const openMenu = useUi((s) => s.openMenu);
+  const always = useSettings((s) => s.tabBar === "always");
   const dropIndex = useTabSlot((s) => (s.slot?.pane === pane ? s.slot.index : null));
   // tabs present when the strip first rendered do not animate in (app start, pane switch)
   const seen = useRef<Set<string> | null>(null);
@@ -92,9 +88,8 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
 
   return (
     <div
-      className="tabstrip"
+      className={`tabstrip${tabs.length < 2 && !always && dropIndex === null ? " solo" : ""}`}
       data-strip={pane}
-      data-tauri-drag-region
       onDoubleClick={(e) => e.target === e.currentTarget && w().newTab(pane, currentPath(tabs.find((t) => t.id === active)!))}
     >
       {tabs.map((t, i) => (
@@ -111,24 +106,17 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
           data-glass-host=""
         >
           {t.id === active && <Glass look="field" />}
-          <TabIcon path={currentPath(t)} />
-          <span className="tab-title truncate">{tabTitle(t)}</span>
           {tabs.length > 1 && (
-            <button
-              className="tab-close"
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => closeTabAnimated(pane, t.id)}
-              aria-label={tr("Close tab")}
-            >
-              <X size={12} strokeWidth={2.2} />
+            <button className="tab-close" onMouseDown={(e) => e.stopPropagation()} onClick={() => closeTabAnimated(pane, t.id)} aria-label={tr("Close tab")}>
+              <X size={11} strokeWidth={2.4} />
             </button>
           )}
+          <span className="tab-title truncate">{tabTitle(t)}</span>
         </div>
       ))}
       <button className="tab-new" onClick={() => w().newTab(pane, currentPath(tabs.find((t) => t.id === active)!))} title={tr("New tab (Ctrl+T)")}>
-        <Plus size={15} />
+        <Plus size={15} strokeWidth={1.8} />
       </button>
-      <div className="tabstrip-fill" data-tauri-drag-region />
     </div>
   );
 });

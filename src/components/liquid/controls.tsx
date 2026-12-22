@@ -7,9 +7,11 @@ export interface SegmentOption<T extends string> {
   title?: string;
 }
 
-/** A segmented control. With Liquid Glass its selection travels as a lens (GlassLens). */
-export function Segmented<T extends string>({ options, value, onChange, label, text }: { options: readonly SegmentOption<T>[]; value: T; onChange: (value: T) => void; label: string; text?: boolean }) {
-  const kit = useGlassKit();
+/** A segmented control. With Liquid Glass its selection travels as a lens (GlassLens). `slide`: in a group that
+ *  is glass itself the selection is a plain pill that moves over (options of one width). */
+export function Segmented<T extends string>({ options, value, onChange, label, text, slide }: { options: readonly SegmentOption<T>[]; value: T; onChange: (value: T) => void; label: string; text?: boolean; slide?: boolean }) {
+  const glass = useGlassKit();
+  const kit = slide ? null : glass;
   const look = useLook((s) => s.n);
   const index = options.findIndex((o) => o.value === value);
   // one tab stop, arrow keys move the choice (the radio group pattern)
@@ -24,8 +26,9 @@ export function Segmented<T extends string>({ options, value, onChange, label, t
   };
   return (
     <div className="seg-surface">
-      <div className={`segmented${text ? " text" : ""}`} role="radiogroup" aria-label={label} data-glass-host="" onKeyDown={onKeyDown}>
+      <div className={`segmented${text ? " text" : ""}${slide ? " slide" : ""}`} role="radiogroup" aria-label={label} data-glass-host="" onKeyDown={onKeyDown}>
         {kit && <kit.GlassLens key={look} value={value} />}
+        {slide && index >= 0 && <i aria-hidden className="seg-pill" style={{ transform: `translateX(${index * 100}%)` }} />}
         {options.map((o, i) => {
           const on = o.value === value;
           return (

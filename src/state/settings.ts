@@ -65,6 +65,12 @@ export interface Settings {
   autoUpdate: boolean;
   columnWidth: number;
   restoreSession: boolean;
+  /** The row of tabs: only while there are several, or always. */
+  tabBar: "auto" | "always";
+  /** Icons of the sidebar in the accent colour, or each folder in its own. */
+  sidebarIcons: "accent" | "color";
+  /** Which defaults the saved settings have been brought up to. */
+  revision: number;
   /** Use a running Everything (voidtools) for search and folder sizes. */
   useEverything: boolean;
   /** Colour tags: lower-case path → tag ids, and the original spelling of each path. */
@@ -104,9 +110,9 @@ const defaults: Settings = {
   sidebarVisible: true,
   columns: [
     { id: "name", width: 340, visible: true },
-    { id: "modified", width: 180, visible: true },
-    { id: "kind", width: 150, visible: true },
     { id: "size", width: 96, visible: true },
+    { id: "kind", width: 150, visible: true },
+    { id: "modified", width: 180, visible: true },
     { id: "created", width: 180, visible: false },
     { id: "attrs", width: 80, visible: false },
   ],
@@ -126,6 +132,9 @@ const defaults: Settings = {
   autoUpdate: true,
   columnWidth: 240,
   restoreSession: true,
+  tabBar: "auto",
+  sidebarIcons: "accent",
+  revision: 1,
   useEverything: true,
   useIndex: true,
   tags: {},
@@ -144,6 +153,10 @@ function load(): Settings {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<Settings>;
     const merged = { ...defaults, ...parsed };
+    // 0.4: Name, Size, Kind, Date is the new order; one the user made stays
+    if (!parsed.revision && merged.columns.map((c) => c.id).join() === "name,modified,kind,size,created,attrs")
+      merged.columns = defaults.columns.map((d) => merged.columns.find((c) => c.id === d.id)!);
+    merged.revision = defaults.revision;
     // keep columns that were added in newer versions
     const ids = new Set(merged.columns.map((c) => c.id));
     merged.columns = [...merged.columns, ...defaults.columns.filter((c) => !ids.has(c.id))];

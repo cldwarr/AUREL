@@ -32,6 +32,19 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .register_asynchronous_uri_scheme_protocol("thumb", thumbs::handle)
         .setup(|app| {
+            // a drive plugged in, mounted or ejected shows up in the sidebar by itself
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut seen = aurel_win::places::drive_letters();
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    let now = aurel_win::places::drive_letters();
+                    if now != seen {
+                        seen = now;
+                        let _ = handle.emit("drives-changed", ());
+                    }
+                }
+            });
             aurel_win::com::init_sta(); // no-op if OLE is already initialized on the UI thread
             let disk = Arc::new(diskcache::DiskCache::new(app.path().app_cache_dir().ok().map(|d| d.join("thumbs")), 512 * 1024 * 1024));
             disk.start();
@@ -145,6 +158,8 @@ pub fn run() {
             commands::shell::read_link,
             commands::shell::elevated_op,
             commands::shell::shell_menu,
+            commands::shell::share,
+            commands::shell::eject,
             commands::shell::start_drag,
             commands::shell::key_state,
             commands::transfer::transfer_start,

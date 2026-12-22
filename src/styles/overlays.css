@@ -412,7 +412,7 @@
 /* ================= Transfers ================= */
 .transfers-pop {
   position: absolute;
-  top: calc(var(--titlebar-h) - 2px);
+  top: calc(var(--toolbar-h) - 2px);
   right: 8px;
   width: 360px;
   padding: 8px;

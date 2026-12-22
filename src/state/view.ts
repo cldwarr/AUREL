@@ -3,6 +3,8 @@ import { hasFilters, matchesFilters, type SearchFilters } from "../lib/searchFil
 import { kindLabel } from "../lib/filetypes";
 import { useListing, type FileItem } from "./listing";
 import { useSettings } from "./settings";
+import { useTree } from "./tree";
+import { samePath } from "../lib/path";
 import type { SortSpec } from "./workspace";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -146,18 +148,36 @@ export function filterAndSort(items: FileItem[], opts: { showHidden: boolean; sh
   return keyed.map((k) => k.it);
 }
 
-/** Visible, sorted items of a tab: its folder listing, or `source` (search results) when given. */
-export function useVisibleItems(tabId: string, sort: SortSpec, query: string, source?: FileItem[], filters?: SearchFilters): FileItem[] {
+/**
+ * Visible, sorted items of a tab: its folder listing, or `source` (search results) when given.
+ * `tree`: the items of folders opened in place follow their folder.
+ */
+export function useVisibleItems(tabId: string, sort: SortSpec, query: string, source?: FileItem[], filters?: SearchFilters, tree = false): FileItem[] {
   const listed = useListing((s) => s.byKey[tabId]?.items);
+  const dir = useListing((s) => s.byKey[tabId]?.path);
+  const branches = useTree((s) => (tree && !source && !query && dir && s.byTab[tabId] && samePath(s.byTab[tabId].root, dir) ? s.byTab[tabId].open : undefined));
   const items = source ?? listed;
   const showHidden = useSettings((s) => s.showHidden);
   const showSystem = useSettings((s) => s.showSystem);
   const foldersFirst = useSettings((s) => s.foldersFirst);
   return useMemo(() => {
-    const out = filterAndSort(items ?? [], { showHidden, showSystem, foldersFirst, sort, query: source ? "" : query, filters: source ? undefined : filters });
+    const how = { showHidden, showSystem, foldersFirst, sort, query: source ? "" : query, filters: source ? undefined : filters };
+    let out = filterAndSort(items ?? [], how);
+    if (branches) {
+      const all: FileItem[] = [];
+      const add = (list: FileItem[]) => {
+        for (const it of list) {
+          all.push(it);
+          const branch = it.isDir ? branches[it.path.toLowerCase()] : undefined;
+          if (branch) add(filterAndSort(branch.items, how));
+        }
+      };
+      add(out);
+      out = all;
+    }
     visibleCache.set(tabId, out);
     return out;
-  }, [items, showHidden, showSystem, foldersFirst, sort, query, tabId, source, filters]);
+  }, [items, showHidden, showSystem, foldersFirst, sort, query, tabId, source, filters, branches]);
 }
 
 export function displayName(item: FileItem, showExtensions: boolean): string {

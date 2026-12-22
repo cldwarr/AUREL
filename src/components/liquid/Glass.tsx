@@ -23,9 +23,6 @@ export function loadGlassKit() {
 export const isLiquid = () => settings().glass && settings().material === "liquid";
 export const useIsLiquid = () => useSettings((s) => s.glass && s.material === "liquid");
 
-/** Height at the bottom of a file list that the floating status pill covers. */
-export const useBottomSpace = () => (useIsLiquid() ? 52 : 0);
-
 /** The kit while the Liquid Glass look is on and loaded, else null. */
 export function useGlassKit(): Kit | null {
   const on = useIsLiquid();
@@ -37,12 +34,11 @@ export function useGlassKit(): Kit | null {
 }
 
 /**
- * `control`: buttons and button groups, swell and stretch under the pointer.
- * `field`: the address bar and the search field, the same glass held still.
- * `pill`: small glass that floats over the files (status, toasts): frosted a little so it reads.
+ * `field`: the groups of the toolbar, the search field and the path: glass held still.
+ * `pill`: small glass that floats over the files (toasts): frosted a little so it reads.
  * `panel`: menus and popovers. `dialog`: larger panes with text on them.
  */
-export type GlassLook = "control" | "field" | "pill" | "panel" | "dialog";
+export type GlassLook = "field" | "pill" | "panel" | "dialog";
 
 /** Clear, thin-edged glass: what is behind stays sharp in the middle, bends through a rounded bezel at
  *  the edge with a trace of colour split, under a faint hairline rim: the edge is felt more than seen. */
@@ -66,7 +62,6 @@ const EDGE: GlassOptics = {
 };
 /** `rest`: shade it as if it were this tall (px), so the rim of a tall pane stays a hairline. */
 const LOOKS: Record<GlassLook, { swell: boolean; blur: number; frost: number; min: number; rest?: number; optics: GlassOptics }> = {
-  control: { swell: true, blur: 0, frost: 0.5, min: 0.04, optics: { ...EDGE, cursorLight: true } },
   field: { swell: false, blur: 0, frost: 0.55, min: 0.06, optics: EDGE },
   pill: { swell: false, blur: 5, frost: 0.8, min: 0.42, optics: { ...EDGE, frostEdge: 0.35 } },
   panel: { swell: false, blur: 12, frost: 0.88, min: 0.58, rest: 64, optics: { ...EDGE, frostEdge: 0.3, shadow: 1.6, shadowSoftness: 1.4 } },

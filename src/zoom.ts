@@ -4,7 +4,7 @@ import { useSettings } from "./state/settings";
 import { activeTabOf, ws, type PaneId } from "./state/workspace";
 
 /**
- * Ctrl + mouse wheel (and Ctrl +/−) zoom, like Explorer: one ladder from Details through List to
+ * Ctrl + mouse wheel (and Ctrl +/−) zoom, like Explorer: one ladder from Compact List through List to
  * icons of every size. Over icons the size changes smoothly; the steps between views need a full
  * wheel notch, so a touchpad pinch does not flip views by accident.
  */
@@ -20,21 +20,21 @@ export function zoomView(pane: PaneId, steps: number) {
   const tab = activeTabOf(pane);
   const s = useSettings.getState();
   if (tab.view === "icons") {
-    if (steps < 0 && s.iconSize <= ICON_MIN) return stepView(pane, steps, () => setView("list", pane), t("List"));
+    if (steps < 0 && s.iconSize <= ICON_MIN) return stepView(pane, steps, () => setView("details", pane), t("List"));
     const size = Math.round(Math.min(ICON_MAX, Math.max(ICON_MIN, s.iconSize * Math.pow(1.13, steps))));
     if (size !== s.iconSize) s.set({ iconSize: size });
     pending = 0;
     return hud(pane, t("Icons · {size} px", { size }));
   }
-  if (tab.view === "list") {
+  if (tab.view === "details") {
     if (steps > 0)
       return stepView(pane, steps, () => {
         s.set({ iconSize: ICON_MIN });
         setView("icons", pane);
       }, t("Icons · {size} px", { size: ICON_MIN }));
-    return stepView(pane, steps, () => setView("details", pane), t("Details"));
+    return stepView(pane, steps, () => setView("list", pane), t("Compact List"));
   }
-  if (tab.view === "details" && steps > 0) return stepView(pane, steps, () => setView("list", pane), t("List"));
+  if (tab.view === "list" && steps > 0) return stepView(pane, steps, () => setView("details", pane), t("List"));
 }
 
 /** View changes wait for a whole notch (accumulated), then happen once. */

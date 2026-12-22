@@ -94,12 +94,12 @@ export function useItemHandlers(pane: PaneId, tabId: string, dir: string) {
   const onItemDragStart = useCallback(
     (e: React.DragEvent, item: FileItem) => {
       const { selected } = ctx(pane);
-      const list = selected.some((s) => s.path === item.path) ? selected : [item];
+      const list = useSelection.getState().get(tabId).selected.has(item.path) && selected.length ? selected : [item];
       // a real OLE drag, so files can also go to Explorer, the desktop and other apps
       e.preventDefault();
       void startNativeDrag(list);
     },
-    [pane, dir],
+    [pane, tabId, dir],
   );
 
   /** Drop target handling for folders inside the view. */

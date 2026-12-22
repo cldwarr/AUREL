@@ -1,10 +1,9 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { TagDots } from "../components/TagDots";
-import { ChevronDown, ChevronUp } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { setSort } from "../actions";
 import { FileIcon } from "../components/FileIcon";
-import { useBottomSpace } from "../components/liquid/Glass";
 import { ATTR } from "../ipc/types";
 import { kindLabel } from "../lib/filetypes";
 import { formatDate, formatSize } from "../lib/format";
@@ -12,6 +11,7 @@ import type { FileItem } from "../state/listing";
 import { useTabSelection } from "../state/selection";
 import { useSettings, type ColumnConfig, type ColumnId } from "../state/settings";
 import { useUi } from "../state/ui";
+import { closeBranch, openBranch, useTree } from "../state/tree";
 import { displayName } from "../state/view";
 import type { PaneId, Tab } from "../state/workspace";
 import { useIsCut, useItemHandlers } from "./interactions";
@@ -77,14 +77,20 @@ interface RowProps {
   h: ReturnType<typeof useItemHandlers>;
   iconSize: number;
   width: number;
+  /** The triangle of a folder: open, closed, or null where folders do not open in place. */
+  open: boolean | null;
+  onToggle: (item: FileItem, open: boolean) => void;
 }
 
-const Row = memo(function Row({ item, columns, selected, focused, renaming, tabId, top, height, index, showExtensions, h, iconSize, width }: RowProps) {
+/** How far the items of a folder opened in place stand in from it. */
+const STEP = 18;
+
+const Row = memo(function Row({ item, columns, selected, focused, renaming, tabId, top, height, index, showExtensions, h, iconSize, width, open, onToggle }: RowProps) {
   const cut = useIsCut(item.path);
   return (
     <div
       className={`row${selected ? " selected" : ""}${focused ? " focused" : ""}${index % 2 ? " odd" : ""}${cut || item.hidden ? " dim" : ""}`}
-      style={{ transform: `translateY(${top}px)`, height, width }}
+      style={{ transform: `translateY(${top}px)`, height }}
       onMouseDown={(e) => h.onItemMouseDown(e, item)}
       onClick={(e) => h.onItemClick(e, item)}
       onDoubleClick={(e) => h.onItemDoubleClick(e, item)}
@@ -97,10 +103,32 @@ const Row = memo(function Row({ item, columns, selected, focused, renaming, tabI
       data-drop-path={item.isDir ? item.path : undefined}
       role="row"
       aria-selected={selected}
+      aria-expanded={open !== null && item.isDir ? open : undefined}
+      aria-level={open !== null ? (item.depth ?? 0) + 1 : undefined}
     >
+      {/* the row is as wide as the pane, but only its columns take the mouse: beside them is background */}
+      <div className="row-cells" style={{ width }}>
       {columns.map((c) =>
         c.id === "name" ? (
-          <div key="name" className="cell name" style={{ width: c.width }}>
+          <div key="name" className={`cell name${open !== null ? " tree" : ""}`} style={{ width: c.width, paddingLeft: item.depth ? 4 + item.depth * STEP : undefined }}>
+            {open !== null &&
+              (item.isDir ? (
+                <button
+                  className={`disclose${open ? " open" : ""}`}
+                  tabIndex={-1}
+                  aria-label={open ? t("Close folder") : t("Open folder here")}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggle(item, !open);
+                  }}
+                >
+                  <ChevronRight size={12} strokeWidth={2.4} />
+                </button>
+              ) : (
+                <span className="disclose" />
+              ))}
             <FileIcon item={item} size={iconSize} />
             {renaming ? <RenameField tabId={tabId} item={item} /> : <span className="truncate">{displayName(item, showExtensions)}</span>}
             {!renaming && <TagDots path={item.path} />}
@@ -111,6 +139,7 @@ const Row = memo(function Row({ item, columns, selected, focused, renaming, tabI
           </div>
         ),
       )}
+      </div>
     </div>
   );
 });
@@ -124,9 +153,11 @@ interface Props {
   active: boolean;
   /** search results: adds a Location column */
   searching?: boolean;
+  /** folders can be opened in place */
+  tree?: boolean;
 }
 
-export function DetailsView({ pane, tab, dir, items, compact, active, searching }: Props) {
+export function DetailsView({ pane, tab, dir, items, compact, active, searching, tree }: Props) {
   const allColumns = useSettings((s) => s.columns);
   const setSettings = useSettings((s) => s.set);
   const showExtensions = useSettings((s) => s.showExtensions);
@@ -140,10 +171,22 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching 
   const renaming = useUi((s) => (s.renaming?.tab === tab.id ? s.renaming.path : null));
   const openMenu = useUi((s) => s.openMenu);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const rowH = compact ? 24 : 30;
+  const rowH = compact ? 22 : 26;
   const h = useItemHandlers(pane, tab.id, dir);
+  const branches = useTree((s) => (tree ? s.byTab[tab.id]?.open : undefined));
+  const onToggle = useCallback((item: FileItem, open: boolean) => (open ? void openBranch(tab.id, dir, item) : closeBranch(tab.id, item.path)), [tab.id, dir]);
 
-  const virt = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: () => rowH, overscan: 12, scrollMargin: HEADER_H, scrollPaddingStart: HEADER_H, scrollPaddingEnd: useBottomSpace() });
+  const virt = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: () => rowH, overscan: 12, scrollMargin: HEADER_H, scrollPaddingStart: HEADER_H });
+
+  const [viewHeight, setViewHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = scrollRef.current!;
+    const measure = () => setViewHeight(el.clientHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // keep the keyboard focus visible, also when its item arrives after it was chosen (going up, a new file)
   const focusAt = useMemo(() => (sel.focus ? items.findIndex((it) => it.path === sel.focus) : -1), [items, sel.focus]);
@@ -192,6 +235,37 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching 
     window.addEventListener("mouseup", up);
   };
 
+  // a header dragged sideways moves its column; Name stays first
+  const [moving, setMoving] = useState<{ id: ColumnId; dx: number } | null>(null);
+  const moved = useRef(false);
+  const startMove = (e: React.MouseEvent<HTMLElement>, id: ColumnId) => {
+    moved.current = false;
+    if (e.button !== 0 || id === "name" || id === "location") return;
+    const x0 = e.clientX;
+    const cells = [...e.currentTarget.parentElement!.querySelectorAll<HTMLElement>(".hcell")];
+    const boxes = columns.map((c, i) => ({ id: c.id, box: cells[i].getBoundingClientRect() }));
+    const own = boxes.find((b) => b.id === id)!.box;
+    const move = (ev: MouseEvent) => {
+      if (!moved.current && Math.abs(ev.clientX - x0) < 6) return;
+      moved.current = true;
+      setMoving({ id, dx: ev.clientX - x0 });
+    };
+    const up = (ev: MouseEvent) => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      setMoving(null);
+      if (!moved.current) return;
+      const mid = own.left + own.width / 2 + ev.clientX - x0;
+      const next = boxes.find((b) => b.id !== id && b.id !== "name" && b.id !== "location" && mid < b.box.left + b.box.width / 2)?.id;
+      const all = useSettings.getState().columns;
+      const rest = all.filter((c) => c.id !== id);
+      const at = next ? rest.findIndex((c) => c.id === next) : Math.max(...rest.map((c, i) => (c.visible ? i + 1 : 0)));
+      setSettings({ columns: [...rest.slice(0, at), all.find((c) => c.id === id)!, ...rest.slice(at)] });
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
   const headerMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     openMenu({
@@ -228,13 +302,14 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching 
             return (
               <div
                 key={c.id}
-                className={`hcell ${c.id}${sorted ? " sorted" : ""}`}
-                style={{ width: c.width }}
-                onClick={() => sortKey && setSort(sortKey, pane)}
+                className={`hcell ${c.id}${sorted ? " sorted" : ""}${c.id === "name" && tree ? " tree" : ""}${moving?.id === c.id ? " moving" : ""}`}
+                style={{ width: c.width, transform: moving?.id === c.id ? `translateX(${moving.dx}px)` : undefined }}
+                onMouseDown={(e) => startMove(e, c.id)}
+                onClick={() => !moved.current && sortKey && setSort(sortKey, pane)}
                 role="columnheader"
               >
                 <span className="truncate">{titles[c.id]}</span>
-                {sorted && (tab.sort.dir === 1 ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                {sorted && (tab.sort.dir === 1 ? <ChevronUp size={12} strokeWidth={2.4} /> : <ChevronDown size={12} strokeWidth={2.4} />)}
                 <span className="col-resize" onMouseDown={(e) => startResize(e, c.id)} onClick={(e) => e.stopPropagation()} />
               </div>
             );
@@ -266,12 +341,26 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching 
                 h={h}
                 iconSize={compact ? 16 : 18}
                 width={rowWidth}
+                open={tree ? !!branches?.[item.path.toLowerCase()] : null}
+                onToggle={onToggle}
               />
             );
           })}
           {marquee.rect && <div className="marquee" style={{ left: marquee.rect.x, top: marquee.rect.y, width: marquee.rect.w, height: marquee.rect.h }} />}
         </div>
+        <Stripes from={items.length} top={HEADER_H + virt.getTotalSize()} height={rowH} space={viewHeight} width={totalWidth} />
       </div>
+    </div>
+  );
+}
+
+/** The striped rows go on below the last item, down to the end of the pane. */
+function Stripes({ from, top, height, space, width }: { from: number; top: number; height: number; space: number; width: number }) {
+  const left = space - top;
+  if (left <= 0) return null;
+  return (
+    <div className="stripes" style={{ top, height: left, minWidth: width - 16 }} aria-hidden>
+      {Array.from({ length: Math.ceil(left / height) }, (_, i) => ((from + i) % 2 ? <i key={i} style={{ top: i * height, height }} /> : null))}
     </div>
   );
 }

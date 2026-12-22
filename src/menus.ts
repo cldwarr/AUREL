@@ -26,12 +26,16 @@ import {
   startRename,
   toggleHidden,
   toggleQuickLook,
+  canShare,
+  goUp,
+  refresh,
+  shareItems,
 } from "./actions";
 import { api } from "./ipc/api";
 import { archiveOf, basename, inArchive, isShellPath, isVirtual, parent } from "./lib/path";
 import type { FileItem } from "./state/listing";
 import { folderPalette } from "./lib/folderColors";
-import { setFolderColor, useSettings } from "./state/settings";
+import { setFolderColor, useSettings, type ViewMode } from "./state/settings";
 import { reportError, type MenuItem } from "./state/ui";
 import { ws, type PaneId } from "./state/workspace";
 
@@ -46,7 +50,7 @@ export async function nativeMenu(pane: PaneId, items: FileItem[], clientX: numbe
   const dpr = window.devicePixelRatio;
   try {
     const out = await api.shellMenu({
-      folder: path,
+      folder: (items.length && parent(items[0].path)) || path,
       paths: items.map((i) => i.path),
       extended,
       point: [Math.round(clientX * dpr), Math.round(clientY * dpr)],
@@ -152,6 +156,7 @@ export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x:
       onSwatch: (v) => setFolderColor(folders.map((f) => f.path), v),
     });
   }
+  if (canShare(selection)) items.push({ id: "share", label: t("Share"), run: () => shareItems(selection) });
   items.push({ id: "zip", label: t("Compress to ZIP"), run: () => void compressSelection(selection, pane) });
   if (!many && !item.isDir && !item.link) items.push({ id: "hardlink", label: t("Create Hard Link…"), run: () => void createHardLink(item) });
   if (folders.length) items.push({ id: "dupes", label: t("Find Duplicates…"), run: () => ui().set({ duplicates: folders.map((f) => f.path) }) });
@@ -179,25 +184,83 @@ function shellItemMenu(pane: PaneId, item: FileItem, selection: FileItem[]): Men
   return items;
 }
 
+/** The views, in the order of the toolbar; the compact list is a list with lower rows. */
+export function viewMenu(pane: PaneId): MenuItem[] {
+  const { tab } = ctx(pane);
+  const item = (id: ViewMode, label: string, n: number): MenuItem => ({ id: `v-${id}`, label, shortcut: `Ctrl+${n}`, checked: tab.view === id, run: () => setView(id, pane) });
+  return [item("icons", t("Icons"), 1), item("details", t("List"), 2), item("columns", t("Columns"), 3), item("gallery", t("Gallery"), 4), item("list", t("Compact List"), 5)];
+}
+
+function sortMenu(pane: PaneId): MenuItem[] {
+  const { tab } = ctx(pane);
+  const s = useSettings.getState();
+  const item = (key: "name" | "modified" | "kind" | "size" | "created", label: string): MenuItem => ({ id: `s-${key}`, label, checked: tab.sort.key === key, run: () => setSort(key, pane) });
+  return [
+    item("name", t("Name")),
+    item("kind", t("Kind")),
+    item("modified", t("Date Modified")),
+    item("created", t("Date Created")),
+    item("size", t("Size")),
+    sep("x"),
+    { id: "ff", label: t("Folders First"), checked: s.foldersFirst, run: () => s.set({ foldersFirst: !s.foldersFirst }) },
+  ];
+}
+
+/** The toolbar's sort button: the order, and what is shown. */
+export function arrangeMenu(pane: PaneId): MenuItem[] {
+  const s = useSettings.getState();
+  return [
+    ...sortMenu(pane),
+    sep("y"),
+    { id: "hidden", label: t("Show Hidden Items"), shortcut: "Ctrl+H", checked: s.showHidden, run: () => toggleHidden() },
+    { id: "ext", label: t("Show File Extensions"), checked: s.showExtensions, run: () => s.set({ showExtensions: !s.showExtensions }) },
+  ];
+}
+
+/** The toolbar's tag button: colour tags of the selection. */
+export function tagMenu(selection: FileItem[]): MenuItem[] {
+  return [
+    {
+      id: "tags",
+      label: t("Tags"),
+      swatches: TAGS.map((g) => ({ value: g.id, color: g.color, label: tagName(g.id), selected: selection.every((i) => tagsOf(i.path).includes(g.id)) })),
+      onSwatch: (v) => v && toggleTag(selection.map((i) => i.path), v),
+    },
+  ];
+}
+
+/** The toolbar's "•••": what can be done with the selection, or with the folder and the window. */
+export function moreMenu(pane: PaneId, x: number, y: number): MenuItem[] {
+  const { path, selected } = ctx(pane);
+  if (selected.length) return itemMenu(pane, selected[0], selected, x, y);
+  const s = useSettings.getState();
+  const folder = new Map(backgroundMenu(pane, x, y).map((i) => [i.id, i]));
+  const some = (...ids: string[]) => ids.flatMap((id) => folder.get(id) ?? []);
+  return [
+    ...some("nf", "nt", "paste"),
+    sep("m1"),
+    { id: "tab", label: t("New Tab"), shortcut: "Ctrl+T", run: () => ws().newTab(pane, path) },
+    ...some("win"),
+    { id: "up", label: t("Up one level"), shortcut: "Alt+↑", disabled: isVirtual(path), run: () => goUp(pane) },
+    { id: "refresh", label: t("Refresh"), shortcut: "F5", run: () => refresh(pane) },
+    sep("m2"),
+    ...some("path", "pin", "explorer", "props"),
+    sep("m3"),
+    { id: "preview", label: t("Preview pane"), shortcut: "Alt+P", checked: s.showPreview, run: () => s.set({ showPreview: !s.showPreview }) },
+    { id: "dual", label: t("Dual pane"), shortcut: "Ctrl+Shift+D", checked: ws().dual, run: () => ws().toggleDual() },
+    { id: "tabs", label: t("Always show the tab bar"), checked: s.tabBar === "always", run: () => s.set({ tabBar: s.tabBar === "always" ? "auto" : "always" }) },
+    { id: "find", label: t("Quick open"), shortcut: "Ctrl+K", run: () => ui().set({ paletteOpen: true }) },
+    { id: "settings", label: t("Settings"), shortcut: "Ctrl+,", run: () => ui().set({ settingsOpen: true }) },
+  ];
+}
+
 export function backgroundMenu(pane: PaneId, x: number, y: number): MenuItem[] {
-  const { path, tab } = ctx(pane);
+  const { path } = ctx(pane);
   const s = useSettings.getState();
   const zip = inArchive(path);
   const virtual = isVirtual(path) || zip;
   // device folders (MTP) accept new folders and pasted files through the shell
   const shell = isShellPath(path);
-  const viewItem = (id: "icons" | "list" | "details" | "columns" | "gallery", label: string): MenuItem => ({
-    id: `v-${id}`,
-    label,
-    checked: tab.view === id,
-    run: () => setView(id, pane),
-  });
-  const sortItem = (key: "name" | "modified" | "kind" | "size" | "created", label: string): MenuItem => ({
-    id: `s-${key}`,
-    label,
-    checked: tab.sort.key === key,
-    run: () => setSort(key, pane),
-  });
   const archive = zip ? path.replace(/^(.*?\.zip)(\\.*)?$/i, "$1") : "";
   const archiveItems: MenuItem[] = zip
     ? [
@@ -213,24 +276,8 @@ export function backgroundMenu(pane: PaneId, x: number, y: number): MenuItem[] {
     sep("a"),
     { id: "paste", label: t("Paste"), shortcut: "Ctrl+V", disabled: virtual && !shell, run: () => paste() },
     sep("b"),
-    {
-      id: "view",
-      label: t("View"),
-      submenu: [viewItem("icons", t("Icons")), viewItem("list", t("List")), viewItem("details", t("Details")), viewItem("columns", t("Columns")), viewItem("gallery", t("Gallery"))],
-    },
-    {
-      id: "sort",
-      label: t("Sort By"),
-      submenu: [
-        sortItem("name", t("Name")),
-        sortItem("modified", t("Date Modified")),
-        sortItem("created", t("Date Created")),
-        sortItem("kind", t("Kind")),
-        sortItem("size", t("Size")),
-        sep("x"),
-        { id: "ff", label: t("Folders First"), checked: s.foldersFirst, run: () => s.set({ foldersFirst: !s.foldersFirst }) },
-      ],
-    },
+    { id: "view", label: t("View"), submenu: viewMenu(pane) },
+    { id: "sort", label: t("Sort By"), submenu: sortMenu(pane) },
     { id: "hidden", label: t("Show Hidden Items"), shortcut: "Ctrl+H", checked: s.showHidden, run: () => toggleHidden() },
     { id: "ext", label: t("Show File Extensions"), checked: s.showExtensions, run: () => s.set({ showExtensions: !s.showExtensions }) },
     sep("c"),

@@ -1,7 +1,7 @@
 # AUREL — Development log
 
-Status as of 2026-12-21: **Phases 1–3 done, parts of 4–6.** Latest: Russian UI, batch rename, search filters and
-history, native drag-out, transparent sidebar, Liquid Glass look, quick open. The app builds, starts, and does real file
+Status as of 2026-12-22: **Phases 1–3 done, parts of 4–6.** Latest (0.4.0): the window laid out like
+Apple's Finder, folders opened in place, share sheet, eject. The app builds, starts, and does real file
 management on the real file system. Architecture and Windows-API decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Run / build / test
@@ -85,11 +85,13 @@ Installers are signed; the app accepts only updates signed with the key whose pu
 - **Favorites** can hold files as well as folders (a click opens the file).
 - Custom title bar, Windows caption buttons, Mica / Acrylic when Windows transparency is on, solid fallback.
 - Light / dark / system theme, accent colour (system accent or presets); verified both themes on screen.
-- Sidebar: favourites (known folders), drives with usage, Network, Recycle Bin with count; pin / unpin, reorder, custom sections, collapse.
-- Toolbar: back / forward (with history menus), up, refresh, editable address bar (`%VAR%`, relative paths), breadcrumbs that are drop targets and keep the current folder visible when cut.
+- Sidebar: Recent and This PC on top, favourites (known folders) with outline icons in the accent colour (Settings → Sidebar icons: one
+  colour or coloured), drives with usage or an eject button, Network, Recycle Bin with count; pin / unpin, reorder, custom sections, collapse.
+- Toolbar (also the title bar): back / forward (with history menus), the folder's name (a press edits the path: `%VAR%`, relative paths), four views,
+  sort and arrange, share, tags, "•••" (everything else), new tab, preview, dual pane, a search button that opens into a field.
 - Tabs: new, close, middle-click close, duplicate, reopen closed (Ctrl+Shift+T), reorder, move between panes, per-tab history, session restore.
 - Multi-window (Ctrl+N, "Open in New Window") (implemented, not yet tested by hand).
-- Views: Icons, List, Details (resizable / toggleable columns, sortable), Columns (Finder-style, preview column), Gallery. All virtualized.
+- Views: Icons, List (id `details`: resizable / toggleable / movable columns, sortable), Columns (Finder-style, preview column), Gallery, Compact List (id `list`). All virtualized.
 - Dual pane (Ctrl+Shift+D) with adaptive toolbars for narrow panes.
 - Preview pane + Info panel; Quick Look on Space (images, video, audio, PDF, text).
 - Selection: click, Ctrl, Shift-range, rubber band, keyboard navigation, type-to-select, select all / invert.
@@ -122,7 +124,7 @@ Installers are signed; the app accepts only updates signed with the key whose pu
 - **Russian localization** (`src/i18n`): all UI strings, file kinds, backend error messages; Russian plural forms;
   decimal comma in sizes. Settings → Language (Like Windows / English / Русский); the window reloads.
   Missing translations are collected in `window.__i18nMissing` in dev builds (empty after going through the views).
-- **Liquid Glass** (Settings → Window material → Liquid Glass): toolbar, tabs, address bar, search field, status pill, menus,
+- **Liquid Glass** (Settings → Window material → Liquid Glass): toolbar groups, tabs, address field, search field, menus,
   dialogs, Quick Look, toasts, switches and sliders are real refracting glass drawn in WebGL2. Backgrounds: Silver, Pearl,
   Mist, Linen, Graphite, Aurora, Ocean, Dusk, Accent or the desktop wallpaper (its brightness is measured and a veil keeps text readable in either theme).
   "Glass clarity" frosts the glass. Our side is `src/components/liquid/` and `src/styles/liquid.css`; the optics are in `Glass.tsx`.
@@ -133,10 +135,20 @@ Installers are signed; the app accepts only updates signed with the key whose pu
     tells it that the page under the glass changed.
   - Checked on screen: light and dark, silver / aurora / dusk / wallpaper, menu, dialogs, Settings, Quick Look, batch rename,
     search bar, toast, dual pane; Transparent, Mica and Solid keep their look. Checked in a build with embedded assets (CSP).
-  - A held lens or slider shows one solid colour, which the kit reads from CSS: `--lg-mid` (toolbar) and `--lg-pane` (dialogs).
-    Every new background needs its `--lg-mid`. The lens is made again on a theme change (`lookChanged`).
+  - A held lens or slider shows one solid colour, which the kit reads from CSS: `--lg-pane`. The lens is made again on a theme change (`lookChanged`).
+  - Only what is pressed is glass. The sidebar, the files and the path row are flat parts of the window (0.4.0, as in Finder), and the
+    view switcher is a plain pill that slides (`Segmented slide`): a glass lens inside a glass group flashed and stuck out of it.
   - The veil behind dialogs and Quick Look is a `::before` (`liquid.css`): glass does not see pseudo-elements. As a background it
     got into the glass only when its picture was taken again (0.6 s after a selection), and the pane suddenly changed brightness.
+- **Finder layout (0.4.0):** one toolbar row, the tab bar under it only from the second tab on (Settings → Always show the tab bar), the path
+  at the bottom (`PathBar.tsx`; goes on to the selected item, takes drops), striped rows. The toolbar is a CSS container: groups leave in a
+  fixed order when it is narrow. A window with one tab takes a dragged tab on its toolbar (`slotAt`); its own single tab can only be
+  dragged while the tab bar is always shown.
+- **Folders opened in place** (`src/state/tree.ts`): the triangle or → / ← in List and Compact List. Opened folders are watched; `FileItem.depth`
+  gives the indent; actions drop items that lie inside a selected opened folder. Verified: keys, live changes, rename and delete inside one.
+- **Share** (`aurel-win/src/share.rs`): the Windows share sheet for files. **Eject** (`shell::eject`): the shell's own verb. Verified on screen: the sheet
+  opens with the file; a mounted ISO is ejected, and drives appear and leave by themselves (`drives-changed`, letters are looked at every
+  2 s). Not verified: a real USB stick, sending through a share target.
 - **Drop-down lists** (`components/Select.tsx`) open AUREL's own menu. Do not use a native `<select>`: its popup is drawn by the
   system, so it is never glass and does not follow the theme.
 - **Everything** (`aurel-win/src/everything.rs`): when it is installed and wanted but not running, AUREL starts it once per run
@@ -150,9 +162,9 @@ Installers are signed; the app accepts only updates signed with the key whose pu
   simulated input (order, Escape, other pane, no answer). Not checked: monitors with different scaling.
 - **Several windows:** the main window keeps the session; when it is closed another one takes over. Settings follow in all windows.
 - **Colour schemes:** ten (`themes.css`).
-- **Quick open** (Ctrl+K, or ⌘ in the title bar): one field for open tabs, places, recent items, commands, typed paths and files
+- **Quick open** (Ctrl+K, or ⌘ above the sidebar): one field for open tabs, places, recent items, commands, typed paths and files
   from Everything or the AUREL index. Enter opens; Ctrl+Enter opens a new tab or shows the file in its folder.
-- **Breadcrumbs:** when the path is too long its first folders move into a "…" menu.
+- **Path row:** when the path is too long its first folders move into a "…" menu.
 - **Transparent sidebar:** Settings → Window material: Transparent (Acrylic: windows behind AUREL show through,
   blurred), Mica (tinted with the wallpaper) or Solid. Verified with a screen capture: the wallpaper shows through
   the sidebar. Needs "Transparency effects" on in Windows.
@@ -165,11 +177,11 @@ Installers are signed; the app accepts only updates signed with the key whose pu
 - **Folder colours:** Settings → Folder colour (accent, 10 presets, custom); single folders via right-click → Folder
   Colour. Verified on screen.
 - **Zoom with Ctrl + wheel** (and Ctrl + / Ctrl −): smooth icon sizes 48–256 px, zooming out past the smallest icons
-  switches to List, then Details (and back); a small pill shows the size. Verified in the app.
+  switches to List, then Compact List (and back); a small pill shows the size. Verified in the app.
 - **Animations** (all off with "reduce motion"): tabs grow in and shrink out, the folder content fades in on
   navigation, search bar and preview slide in, buttons press, the zoom pill. Verified: new / closed tab get
   `entering` / `closing`.
-- **Details view:** rows end at the last column; the empty area to the right is background, so a drag there starts a
+- **List view:** rows look as wide as the pane, but only the columns take the mouse; the empty area to the right is background, so a drag there starts a
   rubber-band selection instead of grabbing a row. Verified (hit test lands on the background).
 - **Updates** (`src/updater.ts`): Settings → Updates shows the version, "Check Now", "Update and Restart" with download
   progress, and "Check for updates automatically". Installing while copies are running asks first. Verified: signed
@@ -239,7 +251,9 @@ Measured on 2026-12-21 in the dev build (React dev mode), 240 scroll steps, main
 - **Big folders were cut short:** Tauri channel messages can arrive after the command returns, so the last batches (13k of 100k entries in the release build) were dropped. `api.listDir` now waits until it has received as many entries as the backend reports.
 - Re-sorting 100k items took ~600 ms: names are now ranked once per listing, so later sorts compare numbers only.
 - My first Everything status call sent IPC command 4 (EXIT) because wParam / lParam were swapped, which closed the user's Everything; it was restarted with `-startup`. `ipc()` now sends `wParam = command` and refuses anything outside a read-only whitelist.
-- The search-history dropdown was clipped by the toolbar in narrow panes; it is now positioned against the window.
+- The search-history dropdown was clipped by the toolbar in narrow panes; it now hangs from the search field, over the files.
+- An icon that Windows refused right after the start stayed a broken picture; it is asked for again (0.4.0, seen on a cold start).
+- The name in a selected row was dark on blue in light themes (0.4.0).
 - The status bar counted items left out by a search filter as "hidden".
 - The colour-scheme row in Settings had the Columns view's border: both used the class `column` (renamed to `stack`).
 - Vite can miss a second quick edit of a file on Windows and keep serving the old module (seen as a `ReferenceError`); touching the file fixes it.

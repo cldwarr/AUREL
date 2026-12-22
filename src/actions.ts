@@ -7,7 +7,7 @@ import { moveTags } from "./lib/tags";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
 import { api } from "./ipc/api";
-import type { FsError, OpKind } from "./ipc/types";
+import type { Drive, FsError, OpKind } from "./ipc/types";
 import { plural } from "./lib/format";
 import { archiveOf, basename, inArchive, isArchiveName, isShellPath, isVirtual, isWithin, join, parent, samePath, shellId, stem, VIRTUAL, volumeOf } from "./lib/path";
 import { refreshPath, useListing, type FileItem } from "./state/listing";
@@ -28,7 +28,15 @@ export function ctx(pane: PaneId = ws().activePane) {
   const path = currentPath(tab);
   const sel = useSelection.getState().get(tab.id);
   const items = visibleOf(tab.id);
-  const selected = items.filter((i) => sel.selected.has(i.path));
+  let selected = items.filter((i) => sel.selected.has(i.path));
+  // folders opened in place: what lies in a selected folder goes with it, not on its own as well
+  if (selected.some((i) => i.depth)) {
+    selected = selected.filter((i) => {
+      if (!i.depth) return true;
+      for (let p = parent(i.path), n = i.depth; p && n > 0; p = parent(p), n--) if (sel.selected.has(p)) return false;
+      return true;
+    });
+  }
   return { pane, tab, path, sel, items, selected };
 }
 
@@ -456,7 +464,10 @@ export async function commitRename(tabId: string, item: FileItem, newName: strin
       setFolderColor([renamed], color);
     }
     moveTags(item.path, renamed);
-    await useListing.getState().load(tabId, dir, { soft: true });
+    // the item may lie in another folder than the one shown: a search result, a folder opened in place
+    const shown = useListing.getState().byKey[tabId]?.path;
+    if (shown && samePath(shown, dir)) await useListing.getState().load(tabId, dir, { soft: true });
+    else await refreshPath(dir);
     useSelection.getState().setMany(tabId, [renamed]);
   } catch (e) {
     reportError(e, t("Rename"), () => api.elevatedOp("rename", [item.path], undefined, name).then(() => refreshPath(dir)));
@@ -605,6 +616,29 @@ export function unpin(id: string) {
     favorites: s.favorites.filter((f) => f.id !== id),
     sections: s.sections.map((sec) => ({ ...sec, items: sec.items.filter((i) => i.id !== id) })),
   });
+}
+
+/* ---------------- share, eject ---------------- */
+
+/** Files that can go to the Windows share sheet (it takes files, not folders). */
+export const canShare = (items: FileItem[]) => items.length > 0 && items.every((i) => !i.isDir && !isVirtual(i.path) && !archiveOf(i.path));
+
+export function shareItems(items: FileItem[]) {
+  const title = items.length === 1 ? items[0].name : plural(items.length, "item");
+  api.share(items.map((i) => i.path), title).catch((e) => reportError(e, t("Share")));
+}
+
+/** Drives that can be taken out: USB sticks, discs, mounted disc images. */
+export const canEject = (d: Drive) => (d.kind === "removable" || d.kind === "optical") && d.ready;
+
+export async function ejectDrive(d: Drive) {
+  try {
+    await api.eject(d.path);
+  } catch (e) {
+    return reportError(e, t("Eject"));
+  }
+  // the letter goes away a moment later
+  for (const ms of [300, 900, 2000]) window.setTimeout(() => void sys().refreshDrives(), ms);
 }
 
 /* ---------------- window ---------------- */

@@ -1,45 +1,34 @@
-import {
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  Columns3,
-  FolderPlus,
-  GalleryHorizontalEnd,
-  LayoutGrid,
-  List,
-  PanelRight,
-  RotateCw,
-  History,
-  Search,
-  SlidersHorizontal,
-  TableProperties,
-  X,
-} from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { goUp, navigate, newFolder, refresh, setView } from "../actions";
+import { ChevronDown, ChevronLeft, ChevronRight, Columns2, Ellipsis, History, PanelLeft, PanelRight, Plus, Search, Share, SlidersHorizontal, Tag, X } from "lucide-react";
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { canShare, ctx, navigate, setView, shareItems } from "../actions";
 import { api } from "../ipc/api";
-import { crumbs, inArchive, isVirtual, type Crumb } from "../lib/path";
+import { crumbs, isVirtual } from "../lib/path";
 import { everythingReady, useSearch } from "../state/search";
+import { useTabSelection } from "../state/selection";
 import { useSettings, type ViewMode } from "../state/settings";
 import { labelForPath } from "../state/system";
-import { reportError, useUi } from "../state/ui";
+import { reportError, useUi, type MenuItem } from "../state/ui";
 import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/workspace";
 import { hasFilters } from "../lib/searchFilters";
-import { DRAG_MIME, readDrag } from "./dnd";
+import { arrangeMenu, moreMenu, tagMenu, viewMenu } from "../menus";
+import { ArrangeGlyph, ColumnsGlyph, GalleryGlyph, IconsGlyph, ListGlyph } from "./icons";
 import { Glass } from "./liquid/Glass";
 import { Segmented } from "./liquid/controls";
-import { dropOp, transfer } from "../actions";
 
 import { t } from "../i18n";
-const views: { id: ViewMode; icon: typeof List; label: string; key: string }[] = [
-  { id: "icons", icon: LayoutGrid, label: t("Icons"), key: "Ctrl+1" },
-  { id: "list", icon: List, label: t("List"), key: "Ctrl+2" },
-  { id: "details", icon: TableProperties, label: t("Details"), key: "Ctrl+3" },
-  { id: "columns", icon: Columns3, label: t("Columns"), key: "Ctrl+4" },
-  { id: "gallery", icon: GalleryHorizontalEnd, label: t("Gallery"), key: "Ctrl+5" },
-];
 
-const viewOptions = views.map((v) => ({ value: v.id, label: <v.icon size={15} />, title: `${v.label} (${v.key})` }));
+/** One line weight for every icon of the toolbar. */
+const ICON = { size: 18, strokeWidth: 1.6 };
+
+const views: { id: ViewMode; icon: () => ReactNode; label: string; key: string }[] = [
+  { id: "icons", icon: IconsGlyph, label: t("Icons"), key: "Ctrl+1" },
+  { id: "details", icon: ListGlyph, label: t("List"), key: "Ctrl+2" },
+  { id: "columns", icon: ColumnsGlyph, label: t("Columns"), key: "Ctrl+3" },
+  { id: "gallery", icon: GalleryGlyph, label: t("Gallery"), key: "Ctrl+4" },
+];
+const viewOptions = views.map((v) => ({ value: v.id, label: <v.icon />, title: `${v.label} (${v.key})` }));
+/** The compact list is the list with lower rows: the same button stands for both. */
+const segmentOf = (view: ViewMode): ViewMode => (view === "list" ? "details" : view);
 
 function useTab(pane: PaneId) {
   return useWorkspace((s) => {
@@ -48,139 +37,129 @@ function useTab(pane: PaneId) {
   });
 }
 
-function AddressBar({ pane, path }: { pane: PaneId; path: string }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(path);
+/** A toolbar button that opens a menu under itself; a second press closes it. */
+function MenuButton({ items, title, className = "tb-btn", disabled, children }: { items: (x: number, y: number) => MenuItem[]; title: string; className?: string; disabled?: boolean; children: ReactNode }) {
+  const id = useId();
+  const open = useUi((s) => s.menu?.owner === id);
+  const wasOpen = useRef(false);
+  return (
+    <button
+      className={`${className}${open ? " open" : ""}`}
+      title={title}
+      aria-label={title}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      disabled={disabled}
+      onMouseDown={() => (wasOpen.current = open)}
+      onClick={(e) => {
+        if (e.detail === 0 || !wasOpen.current) {
+          const r = e.currentTarget.getBoundingClientRect();
+          useUi.getState().openMenu({ owner: id, x: r.left, y: r.bottom + 6, items: items(r.left, r.bottom + 6) });
+        }
+        wasOpen.current = false;
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The path as text (Ctrl+L, a press on the title, or beside the path at the bottom). */
+function PathField({ pane, path, onClose }: { pane: PaneId; path: string; onClose: () => void }) {
+  const [value, setValue] = useState(isVirtual(path) ? "" : path);
   const input = useRef<HTMLInputElement>(null);
-  const focusAddress = useUi((s) => s.focusAddress);
-  const activePane = useWorkspace((s) => s.activePane);
-  const [dropOn, setDropOn] = useState<string | null>(null);
-
   useEffect(() => {
-    if (focusAddress && activePane === pane) setEditing(true);
-  }, [focusAddress]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (editing) {
-      setValue(isVirtual(path) ? "" : path);
-      requestAnimationFrame(() => input.current?.select());
-    }
-  }, [editing, path]);
-
-  // keep the current folder visible: when the trail is too long, its first folders move into a "…" menu
-  const trail = useRef<HTMLDivElement>(null);
-  const openMenu = useUi((s) => s.openMenu);
-  useLayoutEffect(() => {
-    const el = trail.current;
-    if (!el) return;
-    const fit = () => {
-      const [more, ...steps] = [...el.querySelectorAll<HTMLElement>(".crumb-wrap")];
-      if (!more) return;
-      more.hidden = true;
-      for (const s of steps) s.hidden = false;
-      for (let i = 0; i < steps.length - 1 && el.scrollWidth > el.clientWidth; i++) {
-        more.hidden = false;
-        steps[i].hidden = true;
-      }
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [path, editing]);
-
+    input.current?.focus();
+    input.current?.select();
+  }, []);
   const submit = async () => {
     const v = value.trim();
-    if (!v) return setEditing(false);
+    if (!v) return onClose();
     try {
       const r = await api.resolvePath(v, isVirtual(path) ? undefined : path);
-      setEditing(false);
+      onClose();
       if (r.isDir) navigate(r.path, pane);
       else await api.openPath(r.path);
     } catch (e) {
       reportError(e, t("Can't find"));
     }
   };
-
-  if (editing) {
-    return (
+  return (
+    <div className="address" data-glass-host="">
+      <Glass look="field" />
       <input
         ref={input}
         className="address-input"
         value={value}
         spellCheck={false}
+        placeholder={t("Folder path")}
+        aria-label={t("Folder path")}
         onChange={(e) => setValue(e.target.value)}
-        onBlur={() => setEditing(false)}
+        onBlur={onClose}
         onKeyDown={(e) => {
           if (e.key === "Enter") void submit();
-          if (e.key === "Escape") setEditing(false);
+          if (e.key === "Escape") onClose();
           e.stopPropagation();
         }}
       />
-    );
-  }
-
-  const list: Crumb[] = crumbs(path, labelForPath);
-  return (
-    <div ref={trail} className="breadcrumbs" onClick={(e) => e.target === e.currentTarget && setEditing(true)} title={t("Click to edit the path (Ctrl+L)")}>
-      <span className="crumb-wrap" hidden>
-        <button
-          className="crumb"
-          aria-label={t("Show the folders above")}
-          title={t("Show the folders above")}
-          onClick={(e) => {
-            const steps = [...trail.current!.querySelectorAll<HTMLElement>(".crumb-wrap")].slice(1);
-            const r = e.currentTarget.getBoundingClientRect();
-            openMenu({ x: r.left, y: r.bottom + 6, items: list.filter((_, i) => steps[i]?.hidden).reverse().map((c) => ({ id: c.path, label: c.label, run: () => navigate(c.path, pane) })) });
-          }}
-        >
-          …
-        </button>
-      </span>
-      {list.map((c, i) => (
-        <span key={c.path} className="crumb-wrap">
-          {i > 0 && <ChevronRight size={13} className="crumb-sep" />}
-          <button
-            data-drop-path={isVirtual(c.path) ? undefined : c.path}
-            className={`crumb${i === list.length - 1 ? " current" : ""}${dropOn === c.path ? " drop" : ""}`}
-            onClick={() => navigate(c.path, pane)}
-            onAuxClick={(e) => e.button === 1 && useWorkspace.getState().newTab(pane, c.path, { background: true })}
-            onDragOver={(e) => {
-              if (!isVirtual(c.path) && e.dataTransfer.types.includes(DRAG_MIME)) {
-                e.preventDefault();
-                setDropOn(c.path);
-              }
-            }}
-            onDragLeave={() => setDropOn(null)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDropOn(null);
-              const d = readDrag(e.dataTransfer);
-              if (d) void transfer(dropOp(d.paths, c.path, e), d.paths, c.path, pane);
-            }}
-          >
-            {c.label}
-          </button>
-        </span>
-      ))}
-      <span className="crumb-fill" onClick={() => setEditing(true)} />
     </div>
   );
 }
 
+/** The folder's name. A press edits the path, a right click lists the folders above. */
+function Title({ pane, path }: { pane: PaneId; path: string }) {
+  const [editing, setEditing] = useState(false);
+  const focusAddress = useUi((s) => s.focusAddress);
+  const openMenu = useUi((s) => s.openMenu);
+  const asked = useRef(focusAddress);
+  useEffect(() => {
+    if (focusAddress === asked.current) return;
+    asked.current = focusAddress;
+    if (useWorkspace.getState().activePane === pane) setEditing(true);
+  }, [focusAddress, pane]);
+  if (editing) return <PathField pane={pane} path={path} onClose={() => setEditing(false)} />;
+  const list = crumbs(path, labelForPath);
+  const hint = t("Click to type a path (Ctrl+L)");
+  return (
+    <div className="tb-title" data-tauri-drag-region>
+      <button
+        className="truncate"
+        title={isVirtual(path) ? hint : `${path}\n${hint}`}
+        onClick={() => setEditing(true)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const r = e.currentTarget.getBoundingClientRect();
+          openMenu({ x: r.left, y: r.bottom + 6, items: [...list].reverse().map((c, i) => ({ id: c.path, label: c.label, checked: i === 0, run: () => i > 0 && navigate(c.path, pane) })) });
+        }}
+      >
+        {list[list.length - 1]?.label ?? path}
+      </button>
+    </div>
+  );
+}
+
+/** A round button that opens into a field, and stays open while there is something in it. */
 function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
   const ref = useRef<HTMLInputElement>(null);
   const focusSearch = useUi((s) => s.focusSearch);
-  const activePane = useWorkspace((s) => s.activePane);
   const everything = useSearch((s) => everythingReady(s.status));
   const history = useSearch((s) => s.history);
+  const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
   const query = tab.query;
   const filtersOn = hasFilters(tab.filters);
+  const wide = focused || !!query || filtersOn || !!tab.searchOpen;
+  const focus = () => {
+    setFocused(true);
+    ref.current?.focus();
+  };
+  const asked = useRef(focusSearch);
   useEffect(() => {
-    if (focusSearch && activePane === pane) ref.current?.focus();
-  }, [focusSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (focusSearch === asked.current) return;
+    asked.current = focusSearch;
+    if (useWorkspace.getState().activePane === pane) focus();
+  }, [focusSearch, pane]);
   const update = (patch: Partial<Tab>) => useWorkspace.getState().updateTab(pane, tab.id, patch);
   const q = query.trim().toLowerCase();
   const suggestions = open ? history.filter((h) => h.toLowerCase() !== q && (!q || h.toLowerCase().includes(q))).slice(0, 8) : [];
@@ -190,13 +169,17 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
     setOpen(false);
     ref.current?.blur();
   };
+  const hint = everything ? t("Search with Everything") : t("Search");
   return (
-    <div className={`search${query ? " has-value" : ""}`} data-glass-host="">
+    <div className={`search${wide ? " wide" : ""}${query ? " has-value" : ""}`} data-glass-host="">
       <Glass look="field" />
-      <Search size={14} className="search-icon" />
+      <button className="search-open" tabIndex={wide ? -1 : 0} aria-label={hint} title={`${hint} (Ctrl+F)`} onMouseDown={(e) => e.preventDefault()} onClick={focus}>
+        <Search size={17} strokeWidth={1.8} />
+      </button>
       <input
         ref={ref}
-        placeholder={everything ? t("Search with Everything") : t("Filter this folder")}
+        tabIndex={wide ? 0 : -1}
+        placeholder={hint}
         title={everything ? t("Searches this folder and its subfolders. Everything syntax works: ext:pdf  size:>100mb  dm:thisweek") : undefined}
         value={query}
         spellCheck={false}
@@ -204,10 +187,12 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
         aria-expanded={suggestions.length > 0}
         aria-autocomplete="list"
         onFocus={() => {
+          setFocused(true);
           setOpen(true);
           setHi(-1);
         }}
         onBlur={() => {
+          setFocused(false);
           setOpen(false);
           useSearch.getState().remember(query);
         }}
@@ -237,16 +222,18 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
       />
       <button
         className={`search-filter${filtersOn || tab.searchOpen ? " on" : ""}`}
+        tabIndex={wide ? 0 : -1}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => update({ searchOpen: !(tab.searchOpen || filtersOn), ...(tab.searchOpen || filtersOn ? { filters: undefined } : {}) })}
         title={t("Filters: kind, size, date")}
         aria-label={t("Filters: kind, size, date")}
         aria-pressed={filtersOn || !!tab.searchOpen}
       >
-        <SlidersHorizontal size={12} />
+        <SlidersHorizontal size={13} />
       </button>
       {query && (
         <button className="search-clear" onClick={() => update({ query: "" })} aria-label={t("Clear")}>
-          <X size={12} strokeWidth={2.4} />
+          <X size={11} strokeWidth={2.6} />
         </button>
       )}
       {suggestions.length > 0 && (
@@ -255,11 +242,6 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
           role="listbox"
           onMouseDown={(e) => e.preventDefault()}
           data-glass-host=""
-          // fixed, so the toolbar (which clips its overflow in narrow panes) can't cut it off
-          style={(() => {
-            const r = ref.current?.getBoundingClientRect();
-            return r ? { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right), width: Math.max(r.width, 260) } : undefined;
-          })()}
         >
           <Glass look="panel" />
           <div className="sh-title muted">{t("Recent searches")}</div>
@@ -289,11 +271,29 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
   );
 }
 
+/** Share and tag work on the selection. */
+function SelectionButtons({ pane, tab }: { pane: PaneId; tab: Tab }) {
+  const n = useTabSelection(tab.id).selected.size;
+  const selected = n ? ctx(pane).selected : [];
+  return (
+    <>
+      <button className="tb-btn sel-btn" disabled={!canShare(selected)} title={t("Share")} aria-label={t("Share")} onClick={() => shareItems(ctx(pane).selected)}>
+        <Share {...ICON} size={17} />
+      </button>
+      <MenuButton className="tb-btn sel-btn" disabled={!selected.length} title={t("Tags")} items={() => tagMenu(ctx(pane).selected)}>
+        <Tag {...ICON} size={17} />
+      </MenuButton>
+    </>
+  );
+}
+
 export const Toolbar = memo(function Toolbar({ pane }: { pane: PaneId }) {
   const tab = useTab(pane);
   const path = currentPath(tab);
   const showPreview = useSettings((s) => s.showPreview);
+  const sidebarVisible = useSettings((s) => s.sidebarVisible);
   const set = useSettings((s) => s.set);
+  const dual = useWorkspace((s) => s.dual);
   const w = useWorkspace.getState;
   const openMenu = useUi((s) => s.openMenu);
 
@@ -309,48 +309,66 @@ export const Toolbar = memo(function Toolbar({ pane }: { pane: PaneId }) {
   };
 
   return (
-    <div className="toolbar">
-      <div className="tb-group nav glass-group" role="toolbar" aria-label={t("Navigation")} data-glass-host="">
-        <Glass look="control" />
-        <button className="tb-btn" disabled={tab.index === 0} onClick={() => w().back(pane)} onContextMenu={(e) => historyMenu(e, -1)} title={t("Back (Alt+←)")}>
-          <ChevronLeft size={19} />
-        </button>
-        <button
-          className="tb-btn"
-          disabled={tab.index >= tab.history.length - 1}
-          onClick={() => w().forward(pane)}
-          onContextMenu={(e) => historyMenu(e, 1)}
-          title={t("Forward (Alt+→)")}
-        >
-          <ChevronRight size={19} />
-        </button>
-        <button className="tb-btn" disabled={isVirtual(path)} onClick={() => goUp(pane)} title={t("Up one level (Alt+↑)")}>
-          <ArrowUp size={16} />
-        </button>
-        <button className="tb-btn" onClick={() => refresh(pane)} title={t("Refresh (F5)")}>
-          <RotateCw size={14} />
-        </button>
-      </div>
-      <div className="address grow" data-glass-host="">
-        <Glass look="field" />
-        <AddressBar pane={pane} path={path} />
-      </div>
-      <div className="tb-group">
-        <div className="glass-group" data-glass-host="">
-          <Glass look="control" />
-          <button className="tb-btn" disabled={isVirtual(path) || inArchive(path)} onClick={() => void newFolder()} title={t("New folder (Ctrl+Shift+N)")}>
-            <FolderPlus size={16} />
+    <div className="toolbar" data-tauri-drag-region>
+      <div className="tb-row" data-tauri-drag-region>
+        {!sidebarVisible && pane === "left" && (
+          <div className="glass-group" data-glass-host="">
+            <Glass look="field" />
+            <button className="tb-btn" onClick={() => set({ sidebarVisible: true })} title={t("Toggle sidebar (Ctrl+Alt+S)")}>
+              <PanelLeft {...ICON} />
+            </button>
+          </div>
+        )}
+        <div className="glass-group nav" role="toolbar" aria-label={t("Navigation")} data-glass-host="">
+          <Glass look="field" />
+          <button className="tb-btn" disabled={tab.index === 0} onClick={() => w().back(pane)} onContextMenu={(e) => historyMenu(e, -1)} title={t("Back (Alt+←)")}>
+            <ChevronLeft size={20} strokeWidth={2} />
+          </button>
+          <i className="tb-line" />
+          <button className="tb-btn" disabled={tab.index >= tab.history.length - 1} onClick={() => w().forward(pane)} onContextMenu={(e) => historyMenu(e, 1)} title={t("Forward (Alt+→)")}>
+            <ChevronRight size={20} strokeWidth={2} />
           </button>
         </div>
-        <Segmented label={t("View")} value={tab.view} onChange={(v) => setView(v, pane)} options={viewOptions} />
+        <Title key={tab.id} pane={pane} path={path} />
+        <div className="glass-group views" data-glass-host="">
+          <Glass look="field" />
+          <Segmented slide label={t("View")} value={segmentOf(tab.view)} onChange={(v) => setView(v, pane)} options={viewOptions} />
+        </div>
+        <div className="glass-group view-menu" data-glass-host="">
+          <Glass look="field" />
+          <MenuButton className="tb-btn drop" title={t("View")} items={() => viewMenu(pane)}>
+            {viewOptions.find((v) => v.value === segmentOf(tab.view))?.label}
+            <ChevronDown size={12} strokeWidth={2.2} />
+          </MenuButton>
+        </div>
+        <div className="glass-group arrange" data-glass-host="">
+          <Glass look="field" />
+          <MenuButton className="tb-btn drop" title={t("Sort and arrange")} items={() => arrangeMenu(pane)}>
+            <ArrangeGlyph />
+            <ChevronDown size={12} strokeWidth={2.2} />
+          </MenuButton>
+        </div>
         <div className="glass-group" data-glass-host="">
-          <Glass look="control" />
-          <button className={`tb-btn${showPreview ? " on" : ""}`} onClick={() => set({ showPreview: !showPreview })} title={t("Preview pane (Alt+P)")}>
-            <PanelRight size={16} />
+          <Glass look="field" />
+          <SelectionButtons pane={pane} tab={tab} />
+          <MenuButton title={t("More")} items={(x, y) => moreMenu(pane, x, y)}>
+            <Ellipsis size={19} strokeWidth={1.8} />
+          </MenuButton>
+        </div>
+        <div className="glass-group extras" data-glass-host="">
+          <Glass look="field" />
+          <button className="tb-btn" onClick={() => w().newTab(pane, path)} title={t("New tab (Ctrl+T)")} aria-label={t("New Tab")}>
+            <Plus {...ICON} size={19} />
+          </button>
+          <button className={`tb-btn${showPreview ? " on" : ""}`} aria-pressed={showPreview} onClick={() => set({ showPreview: !showPreview })} title={t("Preview pane (Alt+P)")}>
+            <PanelRight {...ICON} />
+          </button>
+          <button className={`tb-btn${dual ? " on" : ""}`} aria-pressed={dual} onClick={() => w().toggleDual()} title={t("Dual pane (Ctrl+Shift+D)")}>
+            <Columns2 {...ICON} />
           </button>
         </div>
+        <SearchField key={`s${tab.id}`} pane={pane} tab={tab} />
       </div>
-      <SearchField pane={pane} tab={tab} />
     </div>
   );
 });

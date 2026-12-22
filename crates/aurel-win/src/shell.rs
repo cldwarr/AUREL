@@ -56,6 +56,11 @@ pub fn properties(path: &Path, owner: Option<HWND>) -> FsResult<()> {
     exec(path, Some("properties"), owner, SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI)
 }
 
+/// Ejects a removable drive, a disc or a mounted disc image. The shell itself says when it is in use.
+pub fn eject(root: &Path, owner: Option<HWND>) -> FsResult<()> {
+    exec(root, Some("eject"), owner, SEE_MASK_INVOKEIDLIST)
+}
+
 /// One Properties sheet for several items (totals, shared attributes), as Explorer shows it.
 pub fn properties_multi(paths: &[std::path::PathBuf]) -> FsResult<()> {
     let data = crate::dragdrop::data_object(paths)?;

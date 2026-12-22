@@ -4,13 +4,12 @@ import { useFileDrop } from "./nativeDrag";
 import { listenTabDrops } from "./tabDrag";
 import { installWheelZoom } from "./zoom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Columns2, Command, PanelLeft, Settings2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "./ipc/api";
 import { reportError } from "./state/ui";
 import { parent } from "./lib/path";
 import { ContextMenu } from "./components/ContextMenu";
-import { Glass, lookChanged } from "./components/liquid/Glass";
+import { lookChanged } from "./components/liquid/Glass";
 import { LiquidScene } from "./components/liquid/Scene";
 import { IconDefs } from "./components/FileIcon";
 import { ConfirmDialog, PromptDialog, Toasts, TransferQuestions } from "./components/Dialogs";
@@ -24,11 +23,11 @@ import { folderChanged, useListing } from "./state/listing";
 import { configureIndex, useSearch } from "./state/search";
 import { useSettings } from "./state/settings";
 import { useSystem } from "./state/system";
+import { keepTree } from "./state/tree";
 import { listenTransfers } from "./state/transfers";
 import { useUi } from "./state/ui";
 import { useWorkspace, ws } from "./state/workspace";
 
-import { t } from "./i18n";
 // panels most sessions never open: loaded on first use, fetched ahead once the window is idle
 const panels = {
   settings: () => import("./components/SettingsDialog"),
@@ -151,6 +150,7 @@ export default function App() {
   useEffect(() => {
     void listenTransfers();
     const un = listen<{ path: string }>("fs-changed", (e) => folderChanged(e.payload.path));
+    const unDrives = listen("drives-changed", () => void useSystem.getState().refreshDrives());
     const onFocus = () => {
       void useSystem.getState().refreshDrives();
       void useSystem.getState().refreshBin();
@@ -162,6 +162,7 @@ export default function App() {
     window.addEventListener("focus", onFocus);
     return () => {
       void un.then((f) => f());
+      void unDrives.then((f) => f());
       window.clearInterval(poll);
       window.removeEventListener("focus", onFocus);
     };
@@ -184,7 +185,10 @@ export default function App() {
   const tabIds = useWorkspace((s) => [...s.panes.left.tabs, ...s.panes.right.tabs].map((t) => t.id).join(","));
   useEffect(() => {
     const alive = new Set(tabIds.split(","));
-    for (const key of Object.keys(useListing.getState().byKey)) if (!alive.has(key)) useListing.getState().drop(key);
+    for (const key of Object.keys(useListing.getState().byKey)) if (!alive.has(key)) {
+      useListing.getState().drop(key);
+      keepTree(key, null);
+    }
   }, [tabIds]);
 
   const startSidebarResize = (e: React.MouseEvent) => {
@@ -229,21 +233,6 @@ export default function App() {
       <main className="main">
         <div className="chrome-actions">
           <TransfersIndicator />
-          <div className="glass-group" role="toolbar" aria-label={t("Window")} data-glass-host="">
-          <Glass look="control" />
-          <button className="chrome-btn" onClick={() => useUi.getState().set({ paletteOpen: true })} title={t("Quick open (Ctrl+K)")}>
-            <Command size={14} />
-          </button>
-          <button className="chrome-btn" onClick={() => setSettings({ sidebarVisible: !sidebarVisible })} title={t("Toggle sidebar (Ctrl+Alt+S)")}>
-            <PanelLeft size={15} />
-          </button>
-          <button className={`chrome-btn${dual ? " on" : ""}`} onClick={() => ws().toggleDual()} title={t("Dual pane (Ctrl+Shift+D)")}>
-            <Columns2 size={15} />
-          </button>
-          <button className="chrome-btn" onClick={() => useUi.getState().set({ settingsOpen: true })} title={t("Settings (Ctrl+,)")}>
-            <Settings2 size={15} />
-          </button>
-          </div>
           <WindowControls />
         </div>
         <div className="panes" ref={panesRef}>

@@ -73,6 +73,11 @@ fn volume_info(root: &str) -> Option<(String, String, u64, u64)> {
     Some((s(&label), s(&fs), total, free))
 }
 
+/// Which drive letters there are, as bits. One cheap call that never waits for a disk.
+pub fn drive_letters() -> u32 {
+    unsafe { GetLogicalDrives() }
+}
+
 /// Lists drive letters. Volume queries run in parallel with a timeout so that a dead network
 /// drive never stalls the sidebar.
 pub fn drives() -> Vec<Drive> {

@@ -368,6 +368,19 @@ export function SettingsDialog() {
               </div>
             </div>
             <div className="set-row">
+              <div className="grow">{tr("Sidebar icons")}</div>
+              <Segmented
+                text
+                label={tr("Sidebar icons")}
+                value={s.sidebarIcons}
+                onChange={(sidebarIcons) => s.set({ sidebarIcons })}
+                options={[
+                  { value: "accent", label: tr("One colour") },
+                  { value: "color", label: tr("Coloured") },
+                ]}
+              />
+            </div>
+            <div className="set-row">
               <div className="grow">
                 <div>{tr("Window material")}</div>
                 <div className="muted small">
@@ -449,13 +462,14 @@ export function SettingsDialog() {
                 onChange={(defaultView) => s.set({ defaultView })}
                 options={[
                   ["icons", tr("Icons")],
-                  ["list", tr("List")],
-                  ["details", tr("Details")],
+                  ["details", tr("List")],
                   ["columns", tr("Columns")],
                   ["gallery", tr("Gallery")],
+                  ["list", tr("Compact List")],
                 ]}
               />
             </div>
+            <Toggle checked={s.tabBar === "always"} onChange={(v) => s.set({ tabBar: v ? "always" : "auto" })} label={tr("Always show the tab bar")} hint={tr("Off: it appears with the second tab.")} />
             <div className="set-row">
               <div className="grow">{tr("Icon size")}</div>
               <Range label={tr("Icon size")} min={ICON_MIN} max={ICON_MAX} step={8} value={s.iconSize} onChange={(v) => s.set({ iconSize: v })} />

@@ -2,7 +2,6 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { TagDots } from "../components/TagDots";
 import { memo, useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileIcon } from "../components/FileIcon";
-import { useBottomSpace } from "../components/liquid/Glass";
 import type { FileItem } from "../state/listing";
 import { useTabSelection } from "../state/selection";
 import { useSettings } from "../state/settings";
@@ -93,7 +92,7 @@ export function IconView({ pane, tab, dir, items, active }: { pane: PaneId; tab:
   const rows = Math.ceil(items.length / cols);
   gridColumns.set(tab.id, cols);
 
-  const virt = useVirtualizer({ count: rows, getScrollElement: () => scrollRef.current, estimateSize: () => rowH, overscan: 4, scrollPaddingEnd: useBottomSpace() });
+  const virt = useVirtualizer({ count: rows, getScrollElement: () => scrollRef.current, estimateSize: () => rowH, overscan: 4 });
   useEffect(() => virt.measure(), [rowH]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const focusAt = useMemo(() => (sel.focus ? items.findIndex((it) => it.path === sel.focus) : -1), [items, sel.focus]);

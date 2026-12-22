@@ -1,6 +1,8 @@
-import { ChevronRight, Clock, HardDrive, Smartphone, Monitor, Network, Plus, Trash2, Usb, Disc3, Server } from "lucide-react";
+import {
+  Box, Camera, ChevronRight, CircleArrowDown, Clock, Cloud, Command, Contact, Disc3, File, Film, Folder, Gamepad2, HardDrive, House, Image, Link, Monitor, Music, Network, PanelLeft, Plus, Search, Server, Settings2, Smartphone, SquareArrowOutUpRight, Star, PanelBottom, Trash2, Usb, type LucideIcon,
+} from "lucide-react";
 import { useState, type DragEvent, type ReactNode } from "react";
-import { dropOp, navigate, openInNewWindow, pinToSidebar, transfer, unpin } from "../actions";
+import { canEject, dropOp, ejectDrive, navigate, openInNewWindow, pinToSidebar, transfer, unpin } from "../actions";
 import { api } from "../ipc/api";
 import { formatSize } from "../lib/format";
 import { basename, isShellPath, isVirtual, samePath, shellPath, tagPath, VIRTUAL } from "../lib/path";
@@ -14,6 +16,7 @@ import { promptDialog, reportError, useUi, type MenuItem } from "../state/ui";
 import { currentPath, useWorkspace } from "../state/workspace";
 import { FolderIcon, FolderSymbol, glyphColors, useFolderColor, type Glyph } from "./FileIcon";
 import { DRAG_MIME, readDrag } from "./dnd";
+import { EjectGlyph } from "./icons";
 
 import { t } from "../i18n";
 function useCurrentPath() {
@@ -99,11 +102,12 @@ function Row({ label, icon, path, active, trailing, onContext, draggableId, onRe
   );
 }
 
-function Section({ id, title, children, onAdd }: { id: string; title: string; children: ReactNode; onAdd?: () => void }) {
+/** `plain`: grey icons (drives, network), as opposed to the accent colour of folders. */
+function Section({ id, title, children, onAdd, plain }: { id: string; title: string; children: ReactNode; onAdd?: () => void; plain?: boolean }) {
   const collapsed = useSettings((s) => !!s.collapsed[id]);
   const set = useSettings((s) => s.set);
   return (
-    <div className="sb-section">
+    <div className={`sb-section${plain ? " plain" : ""}`}>
       <div className="sb-title" onClick={() => set({ collapsed: { ...useSettings.getState().collapsed, [id]: !collapsed } })}>
         <span className="truncate">{title}</span>
         {onAdd && (
@@ -118,16 +122,44 @@ function Section({ id, title, children, onAdd }: { id: string; title: string; ch
   );
 }
 
-/** Known folders get Explorer-style coloured symbols; pinned folders show their folder (with colour and emblem). */
+/** One size and one line weight for every icon of the sidebar. */
+const ICON = { size: 18, strokeWidth: 1.7 };
+
+const outlines: Record<Glyph, LucideIcon> = {
+  home: House,
+  desktop: PanelBottom,
+  downloads: CircleArrowDown,
+  documents: File,
+  pictures: Image,
+  music: Music,
+  videos: Film,
+  screenshots: Camera,
+  contacts: Contact,
+  favorites: Star,
+  links: Link,
+  games: Gamepad2,
+  searches: Search,
+  cloud: Cloud,
+  objects3d: Box,
+  link: SquareArrowOutUpRight,
+};
+
+/** Outlines in the accent colour (a folder with its own colour keeps it), or, when the settings say so,
+ *  the coloured symbols of known folders and the folders themselves. */
 function LinkIcon({ path, knownId }: { path: string; knownId?: string }) {
   const color = useFolderColor(path);
+  const style = useSettings((s) => s.sidebarIcons);
   const glyph = (knownId as Glyph | undefined) ?? folderGlyphOf(path);
+  if (style === "accent") {
+    const Outline = (glyph && outlines[glyph]) || Folder;
+    return <Outline {...ICON} color={color} />;
+  }
   if (glyph && glyph !== "link" && glyphColors[glyph]) return <FolderSymbol glyph={glyph} size={17} />;
   return <FolderIcon size={17} color={color} />;
 }
 
 const DriveIcon = ({ kind }: { kind: string }) =>
-  kind === "removable" ? <Usb size={16} /> : kind === "network" ? <Server size={16} /> : kind === "optical" ? <Disc3 size={16} /> : <HardDrive size={16} />;
+  kind === "removable" ? <Usb {...ICON} /> : kind === "network" ? <Server {...ICON} /> : kind === "optical" ? <Disc3 {...ICON} /> : <HardDrive {...ICON} />;
 
 export function Sidebar() {
   const favorites = useSettings((s) => s.favorites);
@@ -230,8 +262,22 @@ export function Sidebar() {
 
   return (
     <nav className="sidebar" aria-label={t("Sidebar")}>
-      <div className="sb-drag" data-tauri-drag-region />
+      <div className="sb-drag" data-tauri-drag-region>
+        <button className="sb-tool" onClick={() => useUi.getState().set({ paletteOpen: true })} title={t("Quick open (Ctrl+K)")}>
+          <Command size={16} strokeWidth={1.7} />
+        </button>
+        <button className="sb-tool" onClick={() => useUi.getState().set({ settingsOpen: true })} title={t("Settings (Ctrl+,)")}>
+          <Settings2 size={17} strokeWidth={1.7} />
+        </button>
+        <button className="sb-tool" onClick={() => set({ sidebarVisible: false })} title={t("Toggle sidebar (Ctrl+Alt+S)")}>
+          <PanelLeft size={18} strokeWidth={1.6} />
+        </button>
+      </div>
       <div className="sb-scroll">
+        <div className="sb-section sb-top">
+          <Row label={t("Recent")} path={VIRTUAL.recent} active={current === VIRTUAL.recent} icon={<Clock {...ICON} />} />
+          <Row label={t("This PC")} path={VIRTUAL.thisPC} active={current === VIRTUAL.thisPC} icon={<Monitor {...ICON} />} />
+        </div>
         <div onDragOver={(e) => e.dataTransfer.types.includes(DRAG_MIME) && e.preventDefault()} onDrop={onFavDrop}>
           <Section id="favorites" title={t("Favorites")}>
             {favorites.map((l) => (l.path.startsWith("known:") && !known[l.path.slice(6) as keyof typeof known] ? null : renderLink(l, null, favReorder(l.id))))}
@@ -258,9 +304,7 @@ export function Sidebar() {
             </Section>
           </div>
         ))}
-        <Section id="locations" title={t("Locations")} onAdd={addSection}>
-          <Row label={t("Recent")} path={VIRTUAL.recent} active={current === VIRTUAL.recent} icon={<Clock size={16} />} />
-          <Row label={t("This PC")} path={VIRTUAL.thisPC} active={current === VIRTUAL.thisPC} icon={<Monitor size={16} />} />
+        <Section id="locations" title={t("Locations")} onAdd={addSection} plain>
           {drives.map((d) => (
             <Row
               key={d.path}
@@ -268,7 +312,28 @@ export function Sidebar() {
               path={d.path}
               active={samePath(current, d.path)}
               icon={<DriveIcon kind={d.kind} />}
-              trailing={d.ready && d.total > 0 ? <span className="sb-meter" title={t("{free} free of {total}", { free: formatSize(d.free), total: formatSize(d.total) })}><i style={{ width: `${Math.round((1 - d.free / d.total) * 100)}%` }} /></span> : null}
+              trailing={
+                <>
+                  {d.ready && d.total > 0 && !canEject(d) && (
+                    <span className="sb-meter" title={t("{free} free of {total}", { free: formatSize(d.free), total: formatSize(d.total) })}>
+                      <i style={{ width: `${Math.round((1 - d.free / d.total) * 100)}%` }} />
+                    </span>
+                  )}
+                  {canEject(d) && (
+                    <button
+                      className="sb-eject"
+                      title={t("Eject")}
+                      aria-label={t("Eject")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void ejectDrive(d);
+                      }}
+                    >
+                      <EjectGlyph />
+                    </button>
+                  )}
+                </>
+              }
               onContext={(e) => {
                 e.preventDefault();
                 openMenu({
@@ -278,6 +343,7 @@ export function Sidebar() {
                     { id: "open", label: t("Open"), run: () => navigate(d.path) },
                     { id: "tab", label: t("Open in New Tab"), run: () => useWorkspace.getState().newTab(useWorkspace.getState().activePane, d.path) },
                     { id: "s", label: "", separator: true },
+                    ...(canEject(d) ? [{ id: "eject", label: t("Eject"), run: () => void ejectDrive(d) }] : []),
                     { id: "props", label: t("Properties"), run: () => api.properties(d.path).catch((err) => reportError(err)) },
                   ],
                 });
@@ -285,14 +351,14 @@ export function Sidebar() {
             />
           ))}
           {devices.map((d) => (
-            <Row key={d.id} label={d.name} path={shellPath(d.id)} active={current === shellPath(d.id)} icon={<Smartphone size={16} />} />
+            <Row key={d.id} label={d.name} path={shellPath(d.id)} active={current === shellPath(d.id)} icon={<Smartphone {...ICON} />} />
           ))}
-          <Row label={t("Network")} path={VIRTUAL.network} active={current === VIRTUAL.network} icon={<Network size={16} />} />
+          <Row label={t("Network")} path={VIRTUAL.network} active={current === VIRTUAL.network} icon={<Network {...ICON} />} />
           <Row
             label={t("Recycle Bin")}
             path={VIRTUAL.recycle}
             active={current === VIRTUAL.recycle}
-            icon={<Trash2 size={16} />}
+            icon={<Trash2 {...ICON} />}
             trailing={binCount > 0 ? <span className="sb-badge">{binCount > 999 ? "999+" : binCount}</span> : null}
           />
         </Section>

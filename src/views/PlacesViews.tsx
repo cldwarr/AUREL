@@ -12,7 +12,6 @@ import { knownLabel, useSystem } from "../state/system";
 import { confirmDialog, reportError, ui, useUi } from "../state/ui";
 import { useWorkspace, type PaneId } from "../state/workspace";
 import { iconUrl } from "../components/FileIcon";
-import { useBottomSpace } from "../components/liquid/Glass";
 import { extOf, rememberShell, shellPath, VIRTUAL } from "../lib/path";
 import type { ShellItem } from "../ipc/types";
 
@@ -234,8 +233,7 @@ export function RecycleBinView({ pane }: { pane: PaneId }) {
   const total = useMemo(() => (items ?? []).reduce((a, i) => a + i.size, 0), [items]);
   const ids = [...selected];
   const tableRef = useRef<HTMLDivElement>(null);
-  const space = useBottomSpace();
-  const virt = useVirtualizer({ count: items?.length ?? 0, getScrollElement: () => tableRef.current, estimateSize: () => 30, overscan: 10, scrollMargin: 26, paddingEnd: space });
+  const virt = useVirtualizer({ count: items?.length ?? 0, getScrollElement: () => tableRef.current, estimateSize: () => 30, overscan: 10, scrollMargin: 26 });
 
   const run = async (fn: () => Promise<void>, done: string) => {
     setBusy(true);

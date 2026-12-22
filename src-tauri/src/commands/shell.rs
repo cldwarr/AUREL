@@ -180,6 +180,29 @@ pub async fn start_drag(app: AppHandle, window: Window, paths: Vec<String>) -> F
     rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
 }
 
+/// Opens the Windows share sheet for files.
+#[tauri::command]
+pub async fn share(app: AppHandle, window: Window, items: Vec<String>, title: String) -> FsResult<()> {
+    let files = blocking(move || aurel_win::share::prepare(&paths(items))).await?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let res = match hwnd_of(&window) {
+            Some(h) => aurel_win::share::show(h, files, &title),
+            None => Err(FsError::new(ErrorKind::Shell, "No window handle")),
+        };
+        let _ = tx.send(res);
+    })
+    .map_err(|e| FsError::new(ErrorKind::Shell, e.to_string()))?;
+    rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
+}
+
+/// Ejects a removable drive, a disc or a mounted disc image (`path` is its root, such as `E:\\`).
+#[tauri::command]
+pub async fn eject(app: AppHandle, window: Window, path: String) -> FsResult<()> {
+    let owner = hwnd_of(&window).map(|h| h.0 as isize);
+    on_shell(&app, move || shell::eject(&PathBuf::from(path), owner.map(aurel_win::hwnd_from_raw))).await
+}
+
 /// Ctrl / Shift / Alt held right now (for copy-vs-move decisions on drops).
 #[tauri::command]
 pub fn key_state() -> aurel_win::dragdrop::KeyState {

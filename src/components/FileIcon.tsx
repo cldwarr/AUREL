@@ -187,9 +187,11 @@ interface Props {
 /** Shell icon or thumbnail, with the AUREL folder for folders. */
 export const FileIcon = memo(function FileIcon({ item, size, thumbnail, glyph }: Props) {
   const [failed, setFailed] = useState(false);
+  // right after sign-in or a start Windows can refuse an icon it has a moment later
+  const [again, setAgain] = useState(0);
   const color = useFolderColor(item.isDir ? item.path : "");
   const plainFolder = item.isDir && item.link !== 3;
-  if (plainFolder && !failed) {
+  if (plainFolder) {
     return <FolderIcon size={size} glyph={glyph ?? folderGlyphOf(item.path) ?? (item.link ? "link" : undefined)} color={color} />;
   }
   const cat = categoryOf(item.ext, item.isDir);
@@ -198,14 +200,14 @@ export const FileIcon = memo(function FileIcon({ item, size, thumbnail, glyph }:
   return (
     <img
       className={useThumb ? "file-thumb" : "file-icon"}
-      src={src}
+      src={again ? `${src}&r=${again}` : src}
       width={size}
       height={size}
       loading="lazy"
       decoding="async"
       draggable={false}
       alt=""
-      onError={() => setFailed(true)}
+      onError={() => (useThumb ? setFailed(true) : again < 3 && window.setTimeout(() => setAgain(again + 1), 500 * (again + 1)))}
     />
   );
 });

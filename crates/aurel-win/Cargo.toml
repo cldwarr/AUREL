@@ -12,7 +12,13 @@ parking_lot.workspace = true
 tracing.workspace = true
 png = "0.17"
 windows-core.workspace = true
+windows-collections = "0.2"
 windows = { workspace = true, features = [
+  "ApplicationModel_DataTransfer",
+  "Foundation",
+  "Foundation_Collections",
+  "Storage",
+  "Storage_Streams",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Security",
