@@ -4,6 +4,7 @@ import { copyPaths, goUp, invertSelection, navigate, newFolder, newTextFile, ope
 import { t } from "../i18n";
 import { api } from "../ipc/api";
 import { indexFilters, NO_FILTERS } from "../lib/searchFilters";
+import { comboOf } from "../lib/keys";
 import { basename, extOf, isVirtual, parent, VIRTUAL, virtualLabel } from "../lib/path";
 import { recentEntries } from "../lib/recent";
 import { rank, score } from "../lib/fuzzy";
@@ -15,7 +16,6 @@ import { knownLabel, labelForPath, resolveLink, sys } from "../state/system";
 import { reportError, ui, useUi } from "../state/ui";
 import { currentPath, ws } from "../state/workspace";
 import { FileIcon } from "./FileIcon";
-import { Glass } from "./liquid/Glass";
 
 interface Entry {
   id: string;
@@ -153,7 +153,7 @@ function commands(): Entry[] {
     c("sidebar", t("Sidebar"), () => s.set({ sidebarVisible: !s.sidebarVisible }), "Ctrl+Alt+S"),
     c("theme-light", t("Theme: {name}", { name: t("Light") }), () => s.set({ theme: "light" })),
     c("theme-dark", t("Theme: {name}", { name: t("Dark") }), () => s.set({ theme: "dark" })),
-    c("liquid", t("Window material: {name}", { name: "Liquid Glass" }), () => s.set({ glass: true, material: "liquid" })),
+    c("mica", t("Window material: {name}", { name: "Mica" }), () => s.set({ glass: true, material: "mica" })),
     c("acrylic", t("Window material: {name}", { name: t("Transparent") }), () => s.set({ glass: true, material: "acrylic" })),
     c("settings", t("Settings"), () => ui().set({ settingsOpen: true }), "Ctrl+,"),
   ];
@@ -174,7 +174,7 @@ async function findFiles(text: string): Promise<FileItem[]> {
 
 const looksLikePath = (s: string) => /^([a-z]:|\\\\|~|%\w+%)/i.test(s);
 
-/** Ctrl+K: one field that goes to a place, a tab or a recent file, finds a file or runs a command. */
+/** Quick open (Ctrl+K, or the keys chosen in the settings): one field that goes to a place, a tab or a recent file, finds a file or runs a command. */
 export function CommandPalette() {
   const close = () => useUi.getState().set({ paletteOpen: false });
   const [text, setText] = useState("");
@@ -258,8 +258,7 @@ export function CommandPalette() {
 
   return (
     <div className="scrim palette-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="dialog palette" role="dialog" aria-label={t("Quick open")} data-glass-host="">
-        <Glass look="dialog" />
+      <div className="dialog palette" role="dialog" aria-label={t("Quick open")}>
         <div className="palette-field">
           <Search size={17} />
           <input
@@ -275,8 +274,7 @@ export function CommandPalette() {
             onKeyDown={(e) => {
               e.stopPropagation();
               const n = entries.length;
-              const ctrlK = (e.ctrlKey || e.metaKey) && e.code === "KeyK";
-              if (e.key === "Escape" || ctrlK) close();
+              if (e.key === "Escape" || comboOf(e) === settings().quickOpenKey) close();
               else if (e.key === "ArrowDown") setHi(n ? (at + 1) % n : 0);
               else if (e.key === "ArrowUp") setHi(n ? (at - 1 + n) % n : 0);
               else if (e.key === "PageDown") setHi(Math.min(n - 1, at + 8));

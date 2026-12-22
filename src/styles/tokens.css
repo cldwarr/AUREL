@@ -8,6 +8,8 @@
   --accent-softer: rgba(var(--accent-rgb), 0.08);
   --accent-ring: rgba(var(--accent-rgb), 0.45);
   --on-accent: #fff;
+  /* the block of chosen files: the accent, deeper, so white text reads on it */
+  --selection: hsl(from var(--accent) h s calc(l * 0.8));
 
   --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -50,7 +52,7 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  /* surfaces are RGB triplets so palettes (themes.css) and the glass rules can reuse them */
+  /* surfaces are RGB triplets so palettes (themes.css) and the window materials can reuse them */
   --window-rgb: 238, 238, 241;
   --sidebar-rgb: 233, 233, 237;
   --content-rgb: 255, 255, 255;
@@ -68,7 +70,7 @@
   --separator-strong: rgba(0, 0, 0, 0.14);
   --hover: rgba(0, 0, 0, 0.045);
   --press: rgba(0, 0, 0, 0.08);
-  --selection-inactive: rgba(0, 0, 0, 0.075);
+  --selection-inactive: rgba(0, 0, 0, 0.1);
   --field: rgba(0, 0, 0, 0.045);
   /* toolbar groups, the chosen one in them, the chosen row of the sidebar, stripes of a list */
   --cap: rgba(0, 0, 0, 0.045);
@@ -106,7 +108,7 @@
   --separator-strong: rgba(255, 255, 255, 0.14);
   --hover: rgba(255, 255, 255, 0.06);
   --press: rgba(255, 255, 255, 0.1);
-  --selection-inactive: rgba(255, 255, 255, 0.1);
+  --selection-inactive: rgba(255, 255, 255, 0.14);
   --field: rgba(255, 255, 255, 0.07);
   --cap: rgba(255, 255, 255, 0.085);
   --cap-edge: rgba(255, 255, 255, 0.09);
@@ -123,17 +125,15 @@
   --scrollbar: rgba(255, 255, 255, 0.24);
 }
 
-/* ---------- Adaptive glass (Mica behind a translucent sidebar) ---------- */
+/* ---------- Window material (Mica or Acrylic behind a translucent sidebar) ---------- */
 [data-glass="true"][data-theme="light"] {
   --window: transparent;
-  --sidebar: rgba(var(--sidebar-rgb), 0.5);
-  --content: rgba(var(--content-rgb), 0.94);
+  --sidebar: rgba(var(--sidebar-rgb), 0.38);
   --elevated: rgba(var(--elevated-rgb), 0.88);
 }
 [data-glass="true"][data-theme="dark"] {
   --window: transparent;
-  --sidebar: rgba(var(--sidebar-rgb), 0.42);
-  --content: rgba(var(--content-rgb), 0.93);
+  --sidebar: rgba(var(--sidebar-rgb), 0.3);
   --elevated: rgba(var(--elevated-rgb), 0.86);
 }
 /* Acrylic shows the windows behind: let more of it through */

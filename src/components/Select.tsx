@@ -3,7 +3,7 @@ import { useId, useRef } from "react";
 import { useUi } from "../state/ui";
 
 /**
- * A drop-down list. Its list is AUREL's own menu, so it is glass with the Liquid Glass look and follows
+ * A drop-down list. Its list is AUREL's own menu, so it follows
  * the theme with every other one; the popup of a native <select> is drawn by the system and can do neither.
  */
 export function Select<T extends string | number>({ value, options, onChange, label, className = "", disabled }: { value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; label: string; className?: string; disabled?: boolean }) {

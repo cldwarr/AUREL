@@ -1,16 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5aa8ff"/>
-      <stop offset="1" stop-color="#1d63e0"/>
-    </linearGradient>
-    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#e3eeff"/>
-    </linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6af2"/><stop offset="1" stop-color="#0b36b0"/></linearGradient>
+    <linearGradient id="front" x1="0.08" y1="0" x2="0.88" y2="1"><stop offset="0" stop-color="#6fd0ff"/><stop offset=".48" stop-color="#258bff"/><stop offset="1" stop-color="#1650e8"/></linearGradient>
+    <linearGradient id="sheet" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe28f"/><stop offset="1" stop-color="#ffb42e"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".12" stop-color="#fff" stop-opacity="0"/></linearGradient>
   </defs>
-  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#bg)"/>
-  <path d="M232 340c0-35 28-63 63-63h150c20 0 38 9 50 25l26 34h208c35 0 63 28 63 63v40H232z" fill="#bcd6ff"/>
-  <rect x="232" y="390" width="560" height="360" rx="56" fill="url(#front)"/>
-  <path d="M512 470 L600 680 H556 L538 632 H486 L468 680 H424 Z M500 594 H524 L512 560 Z" fill="#1d63e0"/>
+  <path d="M8 208c0-88 72-160 160-160h206c48 0 93 22 122 60l37 48h323c88 0 160 72 160 160v400H8z" fill="url(#back)"/>
+  <rect x="84" y="200" width="856" height="320" rx="76" fill="url(#sheet)"/>
+  <path d="M8 452c0-88 72-160 160-160h688c88 0 160 72 160 160v364c0 88-72 160-160 160H168c-88 0-160-72-160-160z" fill="url(#front)"/>
+  <path d="M168 304h688c82 0 148 66 148 148v364c0 82-66 148-148 148H168c-82 0-148-66-148-148V452c0-82 66-148 148-148z" fill="none" stroke="url(#edge)" stroke-width="16"/>
+  <path d="M512 436 L672 824 M512 436 L352 824 M420 694 H604" stroke="#fff" stroke-width="96" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 </svg>

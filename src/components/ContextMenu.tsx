@@ -1,13 +1,14 @@
 import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useUi, type MenuItem } from "../state/ui";
-import { Glass } from "./liquid/Glass";
 
 /** `left`: for a submenu, where its right edge goes when there is no room on the right. */
 function MenuList({ items, x, y, left, onClose, depth = 0 }: { items: MenuItem[]; x: number; y: number; left?: number; onClose: () => void; depth?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y, ready: false });
   const [active, setActive] = useState(() => items.findIndex((i) => i.selected));
+  // in a row of buttons: the one the arrow keys are on
+  const [button, setButton] = useState(0);
   const [sub, setSub] = useState<{ index: number; x: number; y: number; left: number } | null>(null);
   const subTimer = useRef<number>(undefined);
 
@@ -52,14 +53,20 @@ function MenuList({ items, x, y, left, onClose, depth = 0 }: { items: MenuItem[]
           if (enabled(i)) break;
         }
         setActive(i);
+        setButton(0);
+      } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && items[active]?.buttons) {
+        const n = items[active].buttons.length;
+        setButton((button + (e.key === "ArrowRight" ? 1 : n - 1)) % n);
       } else if (e.key === "ArrowRight" && active >= 0 && items[active].submenu) openSub(active);
       else if ((e.key === "Enter" || e.key === " ") && enabled(active)) {
         e.preventDefault();
         const it = items[active];
         if (it.submenu) openSub(active);
         else {
+          const b = it.buttons?.[button];
+          if (b?.disabled) return;
           onClose();
-          it.run?.();
+          (b ?? it).run?.();
         }
       }
     };
@@ -76,12 +83,36 @@ function MenuList({ items, x, y, left, onClose, depth = 0 }: { items: MenuItem[]
         role="menu"
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.preventDefault()}
-        data-glass-host=""
       >
-        <Glass look="panel" />
         {items.map((it, i) =>
           it.separator ? (
             <div key={it.id} className="menu-sep" role="separator" />
+          ) : it.buttons ? (
+            <div key={it.id} className="menu-buttons" role="group" onMouseLeave={() => setActive(-1)}>
+              {it.buttons.map((b, n) => (
+                <button
+                  key={b.id}
+                  className={`menu-button${active === i && button === n ? " active" : ""}${b.danger ? " danger" : ""}`}
+                  role="menuitem"
+                  tabIndex={-1}
+                  disabled={b.disabled}
+                  title={b.title}
+                  onMouseEnter={() => {
+                    setActive(i);
+                    setButton(n);
+                    clearTimeout(subTimer.current);
+                    setSub(null);
+                  }}
+                  onClick={() => {
+                    onClose();
+                    b.run();
+                  }}
+                >
+                  <b.icon size={17} strokeWidth={1.7} />
+                  <span>{b.label}</span>
+                </button>
+              ))}
+            </div>
           ) : it.swatches ? (
             <div key={it.id} className="menu-swatches" role="group" aria-label={it.label} onMouseEnter={() => setActive(-1)}>
               <span className="menu-swatches-label">{it.label}</span>

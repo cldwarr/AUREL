@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import type { FsError } from "../ipc/types";
 import type { FileItem } from "./listing";
@@ -19,6 +20,8 @@ export interface MenuItem {
   /** A row of colour dots instead of a label (Folder Colour). null = no colour. */
   swatches?: { value: string | null; color: string; label: string; selected?: boolean }[];
   onSwatch?: (value: string | null) => void;
+  /** A row of buttons, an icon over a word (Cut, Copy, Rename, Delete). */
+  buttons?: { id: string; label: string; icon: LucideIcon; title?: string; disabled?: boolean; danger?: boolean; run: () => void }[];
 }
 
 export interface ContextMenuState {
@@ -66,7 +69,7 @@ interface UiStore {
   duplicates: string[] | null;
   quickLook: boolean;
   settingsOpen: boolean;
-  /** Quick open (Ctrl+K). */
+  /** Quick open (Ctrl+K unless other keys were chosen). */
   paletteOpen: boolean;
   transfersOpen: boolean;
   infoPath: string | null;

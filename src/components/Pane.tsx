@@ -27,7 +27,7 @@ import { InfoPanel } from "./InfoPanel";
 import { PathBar } from "./PathBar";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
-import { Segmented } from "./liquid/controls";
+import { Segmented } from "./controls";
 
 import { t, trError } from "../i18n";
 const windowLabel = getCurrentWindow().label;
@@ -44,7 +44,7 @@ function StatusBar({ pane, items, selected, path, loading, hiddenCount, search }
   const drive = useSystem((s) => s.drives.find((d) => !isVirtual(path) && volumeOf(d.path) === volumeOf(path)));
   const selSize = selected.reduce((a, i) => a + (i.isDir && !i.sizeKnown ? 0 : i.size), 0);
   return (
-    <div className="statusbar tnum" data-glass-host="">
+    <div className="statusbar tnum">
       <PathBar pane={pane} path={path} selected={selected.length === 1 ? selected[0] : undefined} />
       {loading && <span className="status-loading" />}
       <span className="status-text">

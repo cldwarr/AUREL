@@ -1,7 +1,7 @@
 # AUREL — Development log
 
-Status as of 2026-12-22: **Phases 1–3 done, parts of 4–6.** Latest (0.4.0): the window laid out like
-Apple's Finder, folders opened in place, share sheet, eject. The app builds, starts, and does real file
+Status as of 2026-12-22: **Phases 1–3 done, parts of 4–6.** Latest (0.5.0): folders pinned to a sidebar
+whose sections can be moved, the folder's name works as a tab, Markdown shown as a page, own keys for quick open, Mica instead of Liquid Glass. The app builds, starts, and does real file
 management on the real file system. Architecture and Windows-API decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Run / build / test
@@ -124,33 +124,32 @@ Installers are signed; the app accepts only updates signed with the key whose pu
 - **Russian localization** (`src/i18n`): all UI strings, file kinds, backend error messages; Russian plural forms;
   decimal comma in sizes. Settings → Language (Like Windows / English / Русский); the window reloads.
   Missing translations are collected in `window.__i18nMissing` in dev builds (empty after going through the views).
-- **Liquid Glass** (Settings → Window material → Liquid Glass): toolbar groups, tabs, address field, search field, menus,
-  dialogs, Quick Look, toasts, switches and sliders are real refracting glass drawn in WebGL2. Backgrounds: Silver, Pearl,
-  Mist, Linen, Graphite, Aurora, Ocean, Dusk, Accent or the desktop wallpaper (its brightness is measured and a veil keeps text readable in either theme).
-  "Glass clarity" frosts the glass. Our side is `src/components/liquid/` and `src/styles/liquid.css`; the optics are in `Glass.tsx`.
-  - The engine in `src/components/liquid-glass/` is an unmodified copy of Liquid Glass UI by Bilal Abdullah Gürşen
-    (MIT, licence beside it; https://github.com/bilalgursen/liquid-glass). Do not edit it: customise through props.
-    It needs `@ui-sdk/*` (Apache-2.0, beta, exact version) and Tailwind utilities, which are limited to that folder.
-  - Loaded as its own chunk (209 kB) only when the look is on. The engine sleeps when nothing moves; `glassBehindChanged()`
-    tells it that the page under the glass changed.
-  - Checked on screen: light and dark, silver / aurora / dusk / wallpaper, menu, dialogs, Settings, Quick Look, batch rename,
-    search bar, toast, dual pane; Transparent, Mica and Solid keep their look. Checked in a build with embedded assets (CSP).
-  - A held lens or slider shows one solid colour, which the kit reads from CSS: `--lg-pane`. The lens is made again on a theme change (`lookChanged`).
-  - Only what is pressed is glass. The sidebar, the files and the path row are flat parts of the window (0.4.0, as in Finder), and the
-    view switcher is a plain pill that slides (`Segmented slide`): a glass lens inside a glass group flashed and stuck out of it.
-  - The veil behind dialogs and Quick Look is a `::before` (`liquid.css`): glass does not see pseudo-elements. As a background it
-    got into the glass only when its picture was taken again (0.6 s after a selection), and the pane suddenly changed brightness.
+- **Liquid Glass is gone (0.5.0)**, with its engine, `@ui-sdk/*` and Tailwind. Mica is the default; saved settings with the old look are moved to
+  it once (`settings.revision` 2). Segmented controls, switches and sliders are plain CSS (`components/controls.tsx`).
+- **Selection as in Finder:** neighbouring selected rows are one block, round only outside, with hairlines between (`joins-up` / `joins-down` in
+  `views.css`; `joinsOf` in `ColumnView.tsx`). List, Compact List, Columns and the Recycle Bin; `--selection` is the accent, darker.
+- **Sidebar** (`src/sidebarDrag.ts`, pointer events: HTML drag and drop never fires in a WebView that takes file drops): pin from the context menu,
+  the "+" of a section or by dropping between pinned folders; drag rows between sections; drag section titles or use Move Up / Move Down
+  (`settings.sidebarOrder`); dropping on a tag tags. Verified with simulated input: pinning (menu and drop), unpinning, tagging, moving rows and sections, own sections.
+- **The title is the tab** when a pane has one (`useSolo` in `tabDrag.ts`, `Title` in `Toolbar.tsx`): dragged out it opens a new window and this one
+  stays; dropped on another AUREL window it moves there and the empty window closes. With a second tab it glides down into the strip
+  (`titleToTab`) and back up. Verified with the real mouse: both cases.
+- **Markdown** (`components/Markdown.tsx`, its own chunk): react-markdown + GFM in Quick Look, the preview pane and Gallery; Page / Source
+  or Ctrl+U. HTML goes through `rehype-sanitize`; pictures from the web are not fetched; web links open through `open_url` (http, https, mailto
+  only); a link to a file selects that file, never starts it. Verified: tables, task lists, local pictures, anchors, a `<script>` and `onerror` that do nothing.
+- **Keys of quick open** (`lib/keys.ts`, `KeyField.tsx`): any combination AUREL does not use itself, by key position. Optionally system-wide
+  (`tauri-plugin-global-shortcut`, `set_global_key`, off by default): brings the last used window forward. Verified: recorded, refused, from a minimised window.
+- **Row of buttons in the context menu** (`MenuItem.buttons`): Cut, Copy, Rename, Delete; mouse and arrow keys.
 - **Finder layout (0.4.0):** one toolbar row, the tab bar under it only from the second tab on (Settings → Always show the tab bar), the path
   at the bottom (`PathBar.tsx`; goes on to the selected item, takes drops), striped rows. The toolbar is a CSS container: groups leave in a
-  fixed order when it is narrow. A window with one tab takes a dragged tab on its toolbar (`slotAt`); its own single tab can only be
-  dragged while the tab bar is always shown.
+  fixed order when it is narrow. A window with one tab takes a dragged tab on its toolbar (`slotAt`).
 - **Folders opened in place** (`src/state/tree.ts`): the triangle or → / ← in List and Compact List. Opened folders are watched; `FileItem.depth`
   gives the indent; actions drop items that lie inside a selected opened folder. Verified: keys, live changes, rename and delete inside one.
 - **Share** (`aurel-win/src/share.rs`): the Windows share sheet for files. **Eject** (`shell::eject`): the shell's own verb. Verified on screen: the sheet
   opens with the file; a mounted ISO is ejected, and drives appear and leave by themselves (`drives-changed`, letters are looked at every
   2 s). Not verified: a real USB stick, sending through a share target.
 - **Drop-down lists** (`components/Select.tsx`) open AUREL's own menu. Do not use a native `<select>`: its popup is drawn by the
-  system, so it is never glass and does not follow the theme.
+  system and does not follow the theme.
 - **Everything** (`aurel-win/src/everything.rs`): when it is installed and wanted but not running, AUREL starts it once per run
   (`-startup`, in the tray); later the search bar and Settings show "Start Everything". Until it answers a slower engine is used,
   then open searches run again. Measured: 3–16 ms a query on 1.15 million items, 53 ms sorted by kind.
@@ -162,11 +161,11 @@ Installers are signed; the app accepts only updates signed with the key whose pu
   simulated input (order, Escape, other pane, no answer). Not checked: monitors with different scaling.
 - **Several windows:** the main window keeps the session; when it is closed another one takes over. Settings follow in all windows.
 - **Colour schemes:** ten (`themes.css`).
-- **Quick open** (Ctrl+K, or ⌘ above the sidebar): one field for open tabs, places, recent items, commands, typed paths and files
+- **Quick open** (Ctrl+K or the keys chosen in Settings, or ⌘ above the sidebar): one field for open tabs, places, recent items, commands, typed paths and files
   from Everything or the AUREL index. Enter opens; Ctrl+Enter opens a new tab or shows the file in its folder.
 - **Path row:** when the path is too long its first folders move into a "…" menu.
-- **Transparent sidebar:** Settings → Window material: Transparent (Acrylic: windows behind AUREL show through,
-  blurred), Mica (tinted with the wallpaper) or Solid. Verified with a screen capture: the wallpaper shows through
+- **Transparent sidebar:** Settings → Window material: Mica (tinted with the wallpaper, the default), Transparent (Acrylic: windows
+  behind AUREL show through, blurred) or Solid. Verified with a screen capture: the wallpaper shows through
   the sidebar. Needs "Transparency effects" on in Windows.
 - **Themes:** Settings → Color scheme: Standard, Graphite, Midnight, Sand, Forest, Rose, Contrast (OLED black), each with
   light and dark variants (`src/styles/themes.css`, surfaces as RGB tokens so glass effects keep working). The cards
@@ -207,7 +206,6 @@ Measured on 2026-12-21 in the dev build (React dev mode), 240 scroll steps, main
   slow folders less often (`folderChanged`). Refreshes that overlap are merged.
 - Rubber band: no work on frames where nothing changed. No backdrop blur on the list header, no filter on every folder icon.
 - Settings, batch rename, duplicates and quick open are separate chunks, fetched when idle.
-- Liquid Glass costs about 10–15 % more main-thread time while scrolling and nothing at rest.
 
 ## Outstanding (in priority order)
 

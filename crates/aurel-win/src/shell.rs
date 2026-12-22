@@ -42,6 +42,13 @@ pub fn open(path: &Path, owner: Option<HWND>) -> FsResult<()> {
     exec(path, None, owner, 0)
 }
 
+/// Opens an address in the program Windows has for it. The caller checks what kind of address it is.
+pub fn open_url(url: &str) -> FsResult<()> {
+    let file = HSTRING::from(url);
+    let mut info = SHELLEXECUTEINFOW { cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOASYNC, lpFile: PCWSTR(file.as_ptr()), nShow: SW_SHOWNORMAL.0, ..Default::default() };
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| FsError::new(ErrorKind::Shell, e.message()))
+}
+
 pub fn open_verb(path: &Path, verb: &str, owner: Option<HWND>) -> FsResult<()> {
     exec(path, Some(verb), owner, SEE_MASK_INVOKEIDLIST)
 }

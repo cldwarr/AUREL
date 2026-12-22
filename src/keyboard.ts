@@ -25,6 +25,7 @@ import { nativeMenu, itemMenu, backgroundMenu } from "./menus";
 import { useSelection } from "./state/selection";
 import { useSettings, type ViewMode } from "./state/settings";
 import { canOpenInPlace, closeBranch, isOpen, openBranch } from "./state/tree";
+import { comboOf } from "./lib/keys";
 import { parent } from "./lib/path";
 import { ui } from "./state/ui";
 import { gridColumns } from "./views/interactions";
@@ -79,7 +80,7 @@ export function installKeyboard() {
     const u = ui();
     if (u.confirm || u.prompt || u.settingsOpen || u.menu || u.paletteOpen || u.batchRename || u.duplicates) return;
     // quick open works from the address bar and the search field too; by key position, so in any layout
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyK") {
+    if (comboOf(e) === useSettings.getState().quickOpenKey) {
       e.preventDefault();
       return u.set({ paletteOpen: true, quickLook: false });
     }
@@ -111,6 +112,7 @@ export function installKeyboard() {
       return;
     }
     if (ctrl && e.shiftKey && key.toLowerCase() === "d") return handled(), ws().toggleDual();
+    if (ctrl && !e.shiftKey && !e.altKey && e.code === "KeyU") return handled(), useSettings.getState().set({ mdSource: !useSettings.getState().mdSource });
     if (ctrl && key === ",") return handled(), ui().set({ settingsOpen: true });
 
     // ----- navigation -----

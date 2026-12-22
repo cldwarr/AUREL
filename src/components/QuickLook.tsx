@@ -6,10 +6,9 @@ import { useSelection } from "../state/selection";
 import { useUi } from "../state/ui";
 import { visibleOf } from "../state/view";
 import { useWorkspace } from "../state/workspace";
-import { Preview } from "./Preview";
+import { isMarkdown, MarkdownSwitch, Preview } from "./Preview";
 
 import { t } from "../i18n";
-import { Glass } from "./liquid/Glass";
 /** Space-bar preview overlay. Arrow keys keep moving the selection in the view underneath. */
 export function QuickLook() {
   const open = useUi((s) => s.quickLook);
@@ -24,8 +23,7 @@ export function QuickLook() {
   const index = items.indexOf(item);
   return (
     <div className="ql-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="ql" role="dialog" aria-label={t("Quick Look: {name}", { name: item.name })} data-glass-host="">
-        <Glass look="dialog" />
+      <div className="ql" role="dialog" aria-label={t("Quick Look: {name}", { name: item.name })}>
         <div className="ql-bar">
           <button className="icon-btn" onClick={close} title={t("Close (Space)")}>
             <X size={15} />
@@ -37,12 +35,13 @@ export function QuickLook() {
               {!item.isDir && ` · ${formatSize(item.size)}`} · {t("{n} of {total}", { n: index + 1, total: items.length })}
             </span>
           </div>
+          {isMarkdown(item) && <MarkdownSwitch />}
           <button className="btn subtle" onClick={() => (close(), openItem(item))}>
             <ExternalLink size={13} />{" "}{t("Open")}
           </button>
         </div>
-        <div className="ql-body" key={item.path}>
-          <Preview item={item} large autoplay />
+        <div className={`ql-body${isMarkdown(item) ? " page" : ""}`} key={item.path}>
+          <Preview item={item} large autoplay bar />
         </div>
       </div>
     </div>

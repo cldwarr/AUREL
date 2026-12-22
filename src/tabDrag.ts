@@ -10,11 +10,12 @@ import { emitTo, type EventCallback } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { flushSync } from "react-dom";
 import { create } from "zustand";
-import { glassBehindChanged } from "./components/liquid/Glass";
 import { api, type DragOver } from "./ipc/api";
 import { t } from "./i18n";
 import { reportError, useUi } from "./state/ui";
-import { handOffTab, ws, type PaneId, type Tab } from "./state/workspace";
+import { useSettings } from "./state/settings";
+import { swallowClick } from "./sidebarDrag";
+import { handOffTab, useWorkspace, ws, type PaneId, type Tab } from "./state/workspace";
 
 export interface TabSlot {
   pane: PaneId;
@@ -27,6 +28,14 @@ const mark = (slot: TabSlot | null) => {
   const was = useTabSlot.getState().slot;
   if (was?.pane !== slot?.pane || was?.index !== slot?.index) useTabSlot.setState({ slot });
 };
+
+/** The pane has one tab and shows no row of tabs: the title in its toolbar is the tab. */
+export function useSolo(pane: PaneId) {
+  const one = useWorkspace((s) => s.panes[pane].tabs.length < 2);
+  const always = useSettings((s) => s.tabBar === "always");
+  const held = useTabSlot((s) => s.slot?.pane === pane);
+  return one && !always && !held;
+}
 
 /** Dragging this far (px) above or below the strip takes the tab out of it. */
 const TEAR = 26;
@@ -103,11 +112,12 @@ function picture(title: string) {
 
 let dragging = false;
 
-/** Starts on a press on a tab; nothing moves until the pointer has travelled a few pixels. */
+/** Starts on a press on a tab, or on the title in the toolbar when that stands for the only tab (it has no
+ *  strip to move along: it comes out at once). Nothing moves until the pointer has travelled a few pixels. */
 export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, tab: Tab, title: string) {
   if (e.button !== 0 || dragging || (e.target as Element).closest(".tab-close")) return;
   const el = e.currentTarget;
-  const strip = el.closest<HTMLElement>(".tabstrip")!;
+  const strip = el.closest<HTMLElement>(".tabstrip");
   const id = e.pointerId;
   const start = { x: e.clientX, y: e.clientY };
   const own = el.getBoundingClientRect();
@@ -136,6 +146,7 @@ export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, t
   };
 
   const enterStrip = () => {
+    if (!strip) return;
     phase = "strip";
     clear();
     tabs = tabsIn(strip);
@@ -178,13 +189,13 @@ export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, t
     if (phase !== "out") return;
     over = at;
     const here = at?.label === self ? slotAt(at.x, at.y, pane) : null;
-    if (here && here.pane === pane) {
+    if (here && here.pane === pane && strip) {
       void api.tabGhostHide();
       enterStrip();
       slide(at!.x);
       return;
     }
-    mark(here);
+    mark(here?.pane === pane ? null : here);
     tell(at && at.label !== self ? at.label : null, at ?? undefined);
   };
 
@@ -194,9 +205,10 @@ export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, t
       if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < START) return;
       dragging = true;
       el.setPointerCapture(id);
-      enterStrip();
+      if (strip) enterStrip();
+      else leaveStrip();
     }
-    if (phase === "strip") {
+    if (phase === "strip" && strip) {
       const r = strip.getBoundingClientRect();
       const out = ev.clientY < r.top - TEAR || ev.clientY > r.bottom + TEAR || ev.clientX < r.left - TEAR || ev.clientX > r.right + TEAR;
       if (out) leaveStrip();
@@ -228,16 +240,18 @@ export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, t
       const here = at ? slotAt(at.x, at.y, pane) : null;
       if (here && here.pane !== pane) return ws().moveTabToPane(pane, live.id, here.pane, here.index);
       if (here) return;
+      // let go over the toolbar it came from: nothing was meant
+      if (at && !strip && el.closest(".toolbar")!.getBoundingClientRect().bottom > at.y) return;
     }
     // the new window hangs on the cursor by its title
     const title = document.querySelector("[data-pane='left'] .tb-title")?.getBoundingClientRect();
     const hold = { x: (title?.left ?? 320) + 40, y: 26 };
-    const only = ws().panes[pane].tabs.length === 1 && !(ws().dual || pane === "right");
-    if (only) return api.windowToCursor(hold);
     const maximized = await getCurrentWindow().isMaximized();
     const key = handOffTab(live);
     await api.newWindow(undefined, key, maximized ? hold : { ...hold, width: window.innerWidth, height: window.innerHeight });
-    ws().detachTab(pane, live.id);
+    // the only tab of a window opens there as well: this window keeps its folder
+    const only = ws().panes[pane].tabs.length === 1 && !ws().dual;
+    if (!only) ws().detachTab(pane, live.id);
   };
 
   const finish = (cancelled: boolean) => {
@@ -250,6 +264,7 @@ export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, t
     window.removeEventListener("keydown", onKey, true);
     window.removeEventListener("blur", onCancel);
     if (was === "press") return;
+    swallowClick();
     if (was === "strip" && !cancelled) settle();
     else if (was === "out" && !cancelled) void drop().catch((err) => reportError(err, t("Move tab"))).finally(() => (dragging = false));
     else {
@@ -259,7 +274,6 @@ export function beginTabDrag(e: React.PointerEvent<HTMLElement>, pane: PaneId, t
       void api.tabGhostHide();
     }
     if (was !== "out" || cancelled) dragging = false;
-    glassBehindChanged();
   };
   const onUp = (ev: PointerEvent) => ev.pointerId === id && finish(false);
   const onCancel = () => finish(true);

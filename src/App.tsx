@@ -7,10 +7,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "./ipc/api";
 import { reportError } from "./state/ui";
+import { t } from "./i18n";
+import { comboLabel } from "./lib/keys";
 import { parent } from "./lib/path";
 import { ContextMenu } from "./components/ContextMenu";
-import { lookChanged } from "./components/liquid/Glass";
-import { LiquidScene } from "./components/liquid/Scene";
 import { IconDefs } from "./components/FileIcon";
 import { ConfirmDialog, PromptDialog, Toasts, TransferQuestions } from "./components/Dialogs";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -64,7 +64,7 @@ function hexToRgb(hex: string) {
   return m ? `${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}` : "10, 132, 255";
 }
 
-/** Applies theme, accent and glass settings to the document and the native window. */
+/** Applies theme, accent and material settings to the document and the native window. */
 function useAppearance() {
   const theme = useSettings((s) => s.theme);
   const accent = useSettings((s) => s.accent);
@@ -103,27 +103,22 @@ function useAppearance() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? "dark" : "light";
-    const liquid = glass && material === "liquid";
-    root.dataset.liquid = String(liquid);
-    // Liquid Glass paints its own backdrop: the window stays opaque and the Mica rules stay off
-    root.dataset.glass = String(glass && !liquid && (appearance?.transparency ?? true));
+    root.dataset.glass = String(glass && (appearance?.transparency ?? true));
     const color = accent === "system" ? (appearance?.accent ?? "#0a84ff") : accent;
     root.style.setProperty("--accent-rgb", hexToRgb(color));
-    lookChanged();
     void getCurrentWindow().setTheme(theme === "system" ? null : theme);
     // native (shell) context menus follow the app theme
     void api.setMenuTheme(dark ? "dark" : "light").catch(() => undefined);
-  }, [dark, glass, material, accent, appearance, theme]);
+  }, [dark, glass, accent, appearance, theme]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.palette = palette;
     if (folderColor === "accent") root.style.removeProperty("--folder-base");
     else root.style.setProperty("--folder-base", folderColor);
-    lookChanged();
   }, [palette, folderColor]);
   useEffect(() => {
     document.documentElement.dataset.material = material;
-    void api.setBackdrop(glass && material !== "liquid" ? material : "none");
+    void api.setBackdrop(glass ? material : "none");
   }, [glass, material]);
   useEffect(() => {
     const w = getCurrentWindow();
@@ -181,6 +176,23 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [indexState]);
 
+  // Quick open from other programs: the keys are registered with Windows
+  const quickOpenKey = useSettings((s) => (s.quickOpenGlobal ? s.quickOpenKey : null));
+  useEffect(() => {
+    api.setGlobalKey(quickOpenKey).catch(() => {
+      setSettings({ quickOpenGlobal: false });
+      useUi.getState().toast(t("Another program already uses {keys}", { keys: comboLabel(quickOpenKey ?? "") }), "error");
+    });
+  }, [quickOpenKey, setSettings]);
+  useEffect(() => {
+    const off = getCurrentWindow().listen<boolean>("quick-open", ({ payload: wasInFront }) => {
+      const u = useUi.getState();
+      if (u.confirm || u.prompt || u.settingsOpen || u.batchRename || u.duplicates) return;
+      u.set({ paletteOpen: !(wasInFront && u.paletteOpen), quickLook: false });
+    });
+    return () => void off.then((f) => f());
+  }, []);
+
   // free listings of closed tabs
   const tabIds = useWorkspace((s) => [...s.panes.left.tabs, ...s.panes.right.tabs].map((t) => t.id).join(","));
   useEffect(() => {
@@ -218,7 +230,6 @@ export default function App() {
 
   return (
     <div className="app">
-      <LiquidScene />
       {dropHint && (
         <div className="drop-hint" style={{ left: dropHint.x + 16, top: dropHint.y + 20 }}>
           {dropHint.text}

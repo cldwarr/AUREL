@@ -30,6 +30,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| commands::window::second_instance(app, args, cwd)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("thumb", thumbs::handle)
         .setup(|app| {
             // a drive plugged in, mounted or ejected shows up in the sidebar by itself
@@ -68,6 +69,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(true) = event {
+                commands::window::note_focus(window.label());
+            }
             if let tauri::WindowEvent::Destroyed = event {
                 if let Ok(h) = window.hwnd() {
                     aurel_win::preview::destroy(aurel_win::hwnd_from_raw(h.0 as isize));
@@ -138,7 +142,6 @@ pub fn run() {
             commands::shell::known_folders,
             commands::shell::drives,
             commands::shell::appearance,
-            commands::shell::desktop_wallpaper,
             commands::shell::recycle,
             commands::shell::recycle_list,
             commands::shell::recycle_restore,
@@ -149,6 +152,7 @@ pub fn run() {
             commands::shell::clipboard_get,
             commands::shell::clipboard_text,
             commands::shell::open_path,
+            commands::shell::open_url,
             commands::shell::recent_items,
             commands::shell::open_with,
             commands::shell::run_as_admin,
@@ -172,9 +176,9 @@ pub fn run() {
             commands::window::tab_ghost_show,
             commands::window::tab_ghost_hide,
             commands::window::tab_drag_over,
-            commands::window::window_to_cursor,
             commands::window::app_ready,
             commands::window::set_backdrop,
+            commands::window::set_global_key,
             commands::window::thumb_cache_size,
             commands::window::thumb_cache_clear,
             commands::preview::preview_handler,

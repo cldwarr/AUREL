@@ -1,8 +1,7 @@
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n";
-import { Glass } from "./liquid/Glass";
-import { GlassBtn, Segmented } from "./liquid/controls";
+import { Segmented } from "./controls";
 import { api } from "../ipc/api";
 import { computeNames, defaultRenameOptions, findRegex, type CaseKind, type RenameMode, type RenameOptions } from "../lib/batchRename";
 import { parent } from "../lib/path";
@@ -104,8 +103,7 @@ function Dialog({ items }: { items: FileItem[] }) {
 
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="dialog batch-rename" role="dialog" aria-modal aria-label={t("Rename {items}", { items: plural(items.length, "item") })} data-glass-host="">
-        <Glass look="dialog" />
+      <div className="dialog batch-rename" role="dialog" aria-modal aria-label={t("Rename {items}", { items: plural(items.length, "item") })}>
         <h2>{t("Rename {items}", { items: plural(items.length, "item") })}</h2>
         <div className="br-modes">
           <Segmented text label={t("Mode")} value={o.mode} onChange={(mode) => set({ mode })} options={modes.map(([value, label]) => ({ value, label }))} />
@@ -231,12 +229,12 @@ function Dialog({ items }: { items: FileItem[] }) {
                 ? `${errors[0].error} · ${errors[0].item.name}${errors.length > 1 ? " " + t("(+{n} more)", { n: errors.length - 1 }) : ""}`
                 : t("{n} of {total} will change", { n: changed.length, total: items.length })}
           </span>
-          <GlassBtn className="btn" onClick={close}>
+          <button type="button" className="btn" onClick={close}>
             {t("Cancel")}
-          </GlassBtn>
-          <GlassBtn className="btn primary" disabled={!canRun} onClick={() => void run()}>
+          </button>
+          <button type="button" className="btn primary" disabled={!canRun} onClick={() => void run()}>
             {busy ? t("Renaming…") : t("Rename")}
-          </GlassBtn>
+          </button>
         </div>
       </div>
     </div>

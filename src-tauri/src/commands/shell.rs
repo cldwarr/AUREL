@@ -35,12 +35,6 @@ pub fn appearance() -> theme::SystemAppearance {
     theme::appearance()
 }
 
-/// Path of the desktop wallpaper image (the "desktop" scene of the Liquid Glass look).
-#[tauri::command]
-pub fn desktop_wallpaper() -> Option<String> {
-    theme::desktop_wallpaper()
-}
-
 #[tauri::command]
 pub async fn recycle(app: AppHandle, window: Window, items: Vec<String>) -> FsResult<()> {
     let owner = hwnd_of(&window).map(|h| h.0 as isize);
@@ -99,6 +93,21 @@ pub async fn open_path(app: AppHandle, path: String) -> FsResult<()> {
         Ok(())
     })
     .await
+}
+
+/// Opens an address in the default browser or mail program. Only http, https and mailto: the text comes from
+/// files, and anything else given to the shell could start a program.
+#[tauri::command]
+pub async fn open_url(app: AppHandle, url: String) -> FsResult<()> {
+    if !is_web_address(&url) {
+        return Err(aurel_fs::FsError::new(aurel_fs::ErrorKind::Unsupported, "Only web and mail addresses can be opened."));
+    }
+    on_shell(&app, move || shell::open_url(&url)).await
+}
+
+fn is_web_address(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (["http://", "https://", "mailto:"].iter().any(|s| lower.len() > s.len() && lower.starts_with(s))) && !url.chars().any(|c| c.is_control() || c == '"' || c == '\\')
 }
 
 /// Files and folders Windows lists under Recent items, newest first.
@@ -231,4 +240,19 @@ pub async fn shell_menu(
     })
     .map_err(|e| FsError::new(ErrorKind::Shell, e.to_string()))?;
     rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_web_address;
+
+    #[test]
+    fn only_web_and_mail_addresses_are_opened() {
+        for good in ["https://example.com/a?b=1#c", "HTTP://example.com", "mailto:someone@example.com"] {
+            assert!(is_web_address(good), "{good}");
+        }
+        for bad in ["", "https://", "file:///C:/Windows/System32/calc.exe", "calc.exe", r"C:\Windows\notepad.exe", r"\\server\share\a.exe", "ms-settings:", "javascript:alert(1)", "https://a\" --flag", "https://a\nb"] {
+            assert!(!is_web_address(bad), "{bad}");
+        }
+    }
 }

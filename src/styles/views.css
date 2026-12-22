@@ -9,14 +9,53 @@
 .active .row.selected,
 .active .col-item.selected:not(.inactive),
 .active .icell.selected .icell-label span {
-  background: var(--accent);
+  background: var(--selection);
   color: var(--on-accent);
+}
+/* chosen rows that follow each other are one block: round only at its two ends, a hairline between the
+   rows that starts at the icons and ends before the edge */
+.joins-up.selected {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.joins-down.selected {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  /* no light seam between two rows on a scaled screen */
+  box-shadow: 0 0.5px 0 0 var(--selection-inactive);
+}
+.active .row.joins-down.selected,
+.active .col-item.joins-down.selected:not(.inactive),
+.bin-row.joins-down.selected {
+  box-shadow: 0 0.5px 0 0 var(--selection);
+}
+.joins-up.selected::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--line-from, 14px);
+  right: 10px;
+  height: 1px;
+  background: var(--separator);
+  pointer-events: none;
+}
+.active .row.joins-up.selected::before,
+.active .col-item.joins-up.selected:not(.inactive)::before,
+.bin-row.joins-up.selected::before {
+  background: rgba(255, 255, 255, 0.2);
+}
+/* a blue folder on the blue of the selection: lighter, as in Finder */
+.active .row.selected .folder-icon,
+.active .col-item.selected:not(.inactive) .folder-icon,
+.bin-row.selected .folder-icon {
+  --folder-back: color-mix(in srgb, var(--folder-base) 48%, #ffffff);
+  --folder-front: color-mix(in srgb, var(--folder-base) 34%, #ffffff);
 }
 .active .row.selected .cell.name {
   color: inherit;
 }
 .active .row.selected .cell:not(.name) {
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.8);
 }
 .dim {
   opacity: 0.5;
@@ -338,6 +377,7 @@ button.disclose:hover {
   z-index: 2;
 }
 .col-item {
+  --line-from: 6px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -739,6 +779,7 @@ button.disclose:hover {
   gap: 12px;
   align-items: center;
   height: 30px;
+  --line-from: 12px;
   padding: 0 12px;
   border-radius: var(--r-sm);
 }
@@ -752,7 +793,7 @@ button.disclose:hover {
   background: var(--hover);
 }
 .bin-row.selected {
-  background: var(--accent) !important;
+  background: var(--selection) !important;
   color: var(--on-accent);
 }
 .bin-row.selected .muted {

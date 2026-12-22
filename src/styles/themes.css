@@ -1,5 +1,5 @@
 /* Palettes: colour schemes on top of light / dark, chosen in Settings → Theme.
-   They only override surface and text tokens; the accent, the glass rules and every component keep working.
+   They only override surface and text tokens; the accent, the window materials and every component keep working.
    "default" has no rules: it is the base in tokens.css. */
 
 /* ---------- Graphite: neutral grey, softer contrast ---------- */

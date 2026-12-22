@@ -67,6 +67,9 @@ interface RowProps {
   item: FileItem;
   columns: ColumnConfig[];
   selected: boolean;
+  /** The rows above and below are chosen too: they make one block. */
+  joinsUp: boolean;
+  joinsDown: boolean;
   focused: boolean;
   renaming: boolean;
   tabId: string;
@@ -85,12 +88,12 @@ interface RowProps {
 /** How far the items of a folder opened in place stand in from it. */
 const STEP = 18;
 
-const Row = memo(function Row({ item, columns, selected, focused, renaming, tabId, top, height, index, showExtensions, h, iconSize, width, open, onToggle }: RowProps) {
+const Row = memo(function Row({ item, columns, selected, joinsUp, joinsDown, focused, renaming, tabId, top, height, index, showExtensions, h, iconSize, width, open, onToggle }: RowProps) {
   const cut = useIsCut(item.path);
   return (
     <div
-      className={`row${selected ? " selected" : ""}${focused ? " focused" : ""}${index % 2 ? " odd" : ""}${cut || item.hidden ? " dim" : ""}`}
-      style={{ transform: `translateY(${top}px)`, height }}
+      className={`row${selected ? " selected" : ""}${joinsUp ? " joins-up" : ""}${joinsDown ? " joins-down" : ""}${focused ? " focused" : ""}${index % 2 ? " odd" : ""}${cut || item.hidden ? " dim" : ""}`}
+      style={{ transform: `translateY(${top}px)`, height, "--line-from": `${(open !== null ? 28 : 14) + (item.depth ?? 0) * STEP}px` } as React.CSSProperties}
       onMouseDown={(e) => h.onItemMouseDown(e, item)}
       onClick={(e) => h.onItemClick(e, item)}
       onDoubleClick={(e) => h.onItemDoubleClick(e, item)}
@@ -325,13 +328,17 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching,
         >
           {virt.getVirtualItems().map((v) => {
             const item = items[v.index];
+            const chosen = sel.selected.has(item.path);
+            const beside = (i: number) => chosen && !!items[i] && sel.selected.has(items[i].path);
             return (
               <Row
                 key={item.path}
                 item={item}
                 index={v.index}
                 columns={columns}
-                selected={sel.selected.has(item.path)}
+                selected={chosen}
+                joinsUp={beside(v.index - 1)}
+                joinsDown={beside(v.index + 1)}
                 focused={sel.focus === item.path}
                 renaming={renaming === item.path}
                 tabId={tab.id}

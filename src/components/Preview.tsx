@@ -1,17 +1,21 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../ipc/api";
 import { categoryOf, webPreviewable } from "../lib/filetypes";
 import type { FileItem } from "../state/listing";
 import { folderGlyphOf } from "../state/system";
+import { useSettings } from "../state/settings";
 import { useUi } from "../state/ui";
+import { Segmented } from "./controls";
 import { FileIcon, FolderIcon, previewUrl, useFolderColor } from "./FileIcon";
 
+import { t } from "../i18n";
+const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
 const MAX_TEXT = 256 * 1024;
 const textCache = new Map<string, { text: string; truncated: boolean; binary: boolean }>();
 
-function TextPreview({ item, large }: { item: FileItem; large?: boolean }) {
-  const key = `${item.path}|${item.modified}`;
+function TextPreview({ item, large, page }: { item: FileItem; large?: boolean; page?: boolean }) {
+  const key = `${item.path}|${item.modified}|${large ? "l" : "s"}`;
   const [data, setData] = useState(textCache.get(key) ?? null);
   const [err, setErr] = useState(false);
   useEffect(() => {
@@ -35,11 +39,47 @@ function TextPreview({ item, large }: { item: FileItem; large?: boolean }) {
   if (err) return <ShellPreview item={item} />;
   if (!data) return <div className="pv-loading" />;
   if (data.binary) return <ShellPreview item={item} />;
+  if (page)
+    return (
+      <Suspense fallback={<div className="pv-loading" />}>
+        <Markdown text={data.text} truncated={data.truncated} path={item.path} large={large} />
+      </Suspense>
+    );
   return (
     <pre className={`pv-text${large ? " large" : ""}`}>
       {data.text}
       {data.truncated && <span className="pv-more">…</span>}
     </pre>
+  );
+}
+
+/** Markdown is shown as a page, or as it is written. */
+export const isMarkdown = (item: FileItem) => !item.isDir && /^(md|markdown|mdown|mkd)$/i.test(item.ext);
+
+export function MarkdownSwitch() {
+  const source = useSettings((s) => s.mdSource);
+  return (
+    <Segmented
+      text
+      label={t("Show Markdown as")}
+      value={source ? "source" : "page"}
+      onChange={(v) => useSettings.getState().set({ mdSource: v === "source" })}
+      options={[
+        { value: "page", label: t("Page"), title: t("As a page (Ctrl+U)") },
+        { value: "source", label: t("Source"), title: t("As it is written (Ctrl+U)") },
+      ]}
+    />
+  );
+}
+
+/** `bar`: whoever shows the preview has the switch in a bar of its own. */
+function MarkdownPreview({ item, large, bar }: { item: FileItem; large?: boolean; bar?: boolean }) {
+  const source = useSettings((s) => s.mdSource);
+  return (
+    <div className="pv-md-box">
+      {!bar && <MarkdownSwitch />}
+      <TextPreview item={item} large={large} page={!source} />
+    </div>
   );
 }
 
@@ -156,10 +196,11 @@ function HandlerPreview({ item, large, otherwise }: { item: FileItem; large?: bo
 }
 
 /** Renders the richest preview available for an item: native web formats, text, or the Shell thumbnail. */
-export function Preview({ item, large, autoplay }: { item: FileItem; large?: boolean; autoplay?: boolean }) {
+export function Preview({ item, large, autoplay, bar }: { item: FileItem; large?: boolean; autoplay?: boolean; bar?: boolean }) {
   if (item.isDir) {
     return <FolderPreview path={item.path} size={large ? 220 : 128} />;
   }
+  if (isMarkdown(item)) return <MarkdownPreview item={item} large={large} bar={bar} />;
   const web = webPreviewable(item.ext);
   const src = web ? convertFileSrc(item.path) : "";
   switch (web) {

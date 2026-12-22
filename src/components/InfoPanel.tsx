@@ -104,7 +104,7 @@ export function InfoPanel({ items, dirItem }: { items: FileItem[]; dirItem?: Fil
         <div className="info-stack">
           {items.slice(0, 3).map((i, n) => (
             <div key={i.path} className="info-stack-item" style={{ transform: `rotate(${(n - 1) * 6}deg) translateY(${n * 2}px)` }}>
-              <Preview item={i} />
+              <Preview item={i} bar />
             </div>
           ))}
         </div>

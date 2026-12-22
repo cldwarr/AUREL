@@ -2,7 +2,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { isLiquid, loadGlassKit } from "./components/liquid/Glass";
 import { api } from "./ipc/api";
 import { installKeyboard } from "./keyboard";
 import { useSystem } from "./state/system";
@@ -13,15 +12,12 @@ import "./styles/base.css";
 import "./styles/app.css";
 import "./styles/views.css";
 import "./styles/overlays.css";
-import "./styles/liquid.css";
+import "./styles/markdown.css";
 
 async function boot() {
-  // the glass kit loads beside the system info, so the first frame can already use it
-  const kit = isLiquid() ? loadGlassKit() : undefined;
   // Appearance first so the first frame already has the right theme.
   const sysInit = useSystem.getState().init();
   await sysInit.catch((e) => console.error("system init failed", e));
-  await kit;
   const home = useSystem.getState().known.home ?? "C:\\";
   const explicit = new URLSearchParams(location.search).get("path");
   const s = ws();

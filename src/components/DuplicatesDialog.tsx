@@ -1,9 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useState } from "react";
 import { plural, t } from "../i18n";
-import { Glass } from "./liquid/Glass";
 import { Select } from "./Select";
-import { GlassBtn } from "./liquid/controls";
 import { api, nextJobId } from "../ipc/api";
 import type { DupGroup, DupProgress } from "../ipc/types";
 import { formatDate, formatSize } from "../lib/format";
@@ -144,8 +142,7 @@ function Dialog({ roots }: { roots: string[] }) {
 
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="dialog duplicates" role="dialog" aria-modal aria-label={t("Find Duplicates")} data-glass-host="">
-        <Glass look="dialog" />
+      <div className="dialog duplicates" role="dialog" aria-modal aria-label={t("Find Duplicates")}>
         <h2>{t("Find Duplicates")}</h2>
         <p className="muted small truncate" title={roots.join("\n")}>
           {roots.length === 1 ? roots[0] : t("{n} folders", { n: roots.length })}
@@ -213,12 +210,12 @@ function Dialog({ roots }: { roots: string[] }) {
           <span className="grow muted small dup-status">
             {fullGroups.length ? t("Leave at least one copy in every group") : marked.size ? t("{items} selected · {size}", { items: plural(marked.size, "item"), size: formatSize(markedBytes) }) : status}
           </span>
-          <GlassBtn className="btn" onClick={close}>
+          <button type="button" className="btn" onClick={close}>
             {t("Close")}
-          </GlassBtn>
-          <GlassBtn className="btn danger-solid" disabled={busy || !marked.size || fullGroups.length > 0} onClick={() => void recycle()}>
+          </button>
+          <button type="button" className="btn danger-solid" disabled={busy || !marked.size || fullGroups.length > 0} onClick={() => void recycle()}>
             {t("Move to Recycle Bin")}
-          </GlassBtn>
+          </button>
         </div>
       </div>
     </div>

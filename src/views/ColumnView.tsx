@@ -40,6 +40,7 @@ function useAncestorListing(path: string, version: number) {
 const ColItem = memo(function ColItem({
   item,
   selected,
+  joins = "",
   active,
   focused,
   renaming,
@@ -51,6 +52,8 @@ const ColItem = memo(function ColItem({
 }: {
   item: FileItem;
   selected: boolean;
+  /** joins-up / joins-down: the rows beside it are chosen too */
+  joins?: string;
   active: boolean;
   focused?: boolean;
   renaming?: boolean;
@@ -67,7 +70,7 @@ const ColItem = memo(function ColItem({
     <div
       data-path={item.path}
       data-drop-path={item.isDir ? item.path : undefined}
-      className={`col-item${selected ? (active ? " selected" : " selected inactive") : ""}${focused ? " focused" : ""}${cut || item.hidden ? " dim" : ""}`}
+      className={`col-item${selected ? (active ? " selected" : " selected inactive") : ""}${selected ? joins : ""}${focused ? " focused" : ""}${cut || item.hidden ? " dim" : ""}`}
       style={{ transform: `translateY(${top}px)` }}
       onMouseDown={(e) => (h ? h.onItemMouseDown(e, item) : e.button === 0 && onPick?.(item))}
       onDoubleClick={h && ((e) => h.onItemDoubleClick(e, item))}
@@ -85,6 +88,9 @@ const ColItem = memo(function ColItem({
 });
 
 const ROW = 26;
+
+/** Classes that make chosen rows one block with the chosen rows beside them. */
+export const joinsOf = (i: number, chosen: (i: number) => boolean) => (chosen(i - 1) ? " joins-up" : "") + (chosen(i + 1) ? " joins-down" : "");
 
 /** The rows of one column that are on screen; `reveal` is the path to keep in view (in this column only). */
 function useColumnRows(items: FileItem[], reveal: string | null | undefined) {
@@ -190,6 +196,7 @@ export function ColumnView({ pane, tab, dir, items, active, version }: { pane: P
                     tabId={tab.id}
                     showExtensions={showExtensions}
                     selected={sel.selected.has(it.path)}
+                    joins={joinsOf(v.index, (i) => !!items[i] && sel.selected.has(items[i].path))}
                     focused={sel.focus === it.path}
                     active={active}
                     renaming={renaming === it.path}

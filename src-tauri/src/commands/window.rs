@@ -123,16 +123,6 @@ pub fn tab_drag_over(app: AppHandle) -> Option<Over> {
     Some(Over { label, x: (cx - origin.x) as f64 / scale, y: (cy - origin.y) as f64 / scale })
 }
 
-/// Drops the window itself at the cursor: its only tab was dragged out of it.
-#[tauri::command]
-pub fn window_to_cursor(app: AppHandle, window: tauri::WebviewWindow, grab: Grab) -> Result<(), String> {
-    let position = position_at_cursor(&app, &grab);
-    if window.is_maximized().unwrap_or(false) {
-        window.unmaximize().map_err(|e| e.to_string())?;
-    }
-    window.set_position(position).map_err(|e| e.to_string())
-}
-
 #[tauri::command]
 pub fn app_ready(app: AppHandle, label: String) {
     if let Some(w) = app.get_webview_window(&label) {
@@ -152,6 +142,55 @@ pub fn thumb_cache_size(state: tauri::State<'_, crate::state::AppState>) -> u64 
 pub async fn thumb_cache_clear(state: tauri::State<'_, crate::state::AppState>) -> Result<u64, ()> {
     let disk = state.disk.clone();
     Ok(tauri::async_runtime::spawn_blocking(move || disk.clear()).await.unwrap_or(0))
+}
+
+/* ---------------- quick open from any program ---------------- */
+
+/// The window used last: the one a system-wide shortcut brings back.
+static LAST: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
+
+pub fn note_focus(label: &str) {
+    *LAST.lock() = Some(label.to_string());
+}
+
+/// The key combination that is registered now.
+static GLOBAL_KEY: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
+
+/// Registers the combination that opens Quick open while another program is in front, in place of the one
+/// before; `None` only removes that. Every window calls this with the same setting, so a repeat is no work.
+#[tauri::command]
+pub fn set_global_key(app: AppHandle, combo: Option<String>) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+    let mut now = GLOBAL_KEY.lock();
+    if *now == combo {
+        return Ok(());
+    }
+    if let Some(old) = now.take().and_then(|k| k.parse::<Shortcut>().ok()) {
+        let _ = app.global_shortcut().unregister(old);
+    }
+    let Some(key) = combo else { return Ok(()) };
+    let shortcut = key.parse::<Shortcut>().map_err(|e| e.to_string())?;
+    app.global_shortcut()
+        .on_shortcut(shortcut, |app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                quick_open(app);
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    *now = Some(key);
+    Ok(())
+}
+
+fn quick_open(app: &AppHandle) {
+    use tauri::Emitter;
+    let windows = app.webview_windows();
+    let last = LAST.lock().clone();
+    let Some(w) = last.and_then(|l| windows.get(&l)).or_else(|| windows.get("main")).or_else(|| windows.values().next()) else { return };
+    let was_in_front = w.is_focused().unwrap_or(false);
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+    let _ = app.emit_to(w.label(), "quick-open", was_in_front);
 }
 
 /* ---------------- command line & Explorer integration ---------------- */

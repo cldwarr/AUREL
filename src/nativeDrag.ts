@@ -9,11 +9,13 @@
  */
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect, useState } from "react";
-import { dropOp, transfer } from "./actions";
+import { dropOp, pinToSidebar, transfer } from "./actions";
 import { plural, t } from "./i18n";
 import { api } from "./ipc/api";
 import { archiveOf, basename, inArchive, isVirtual, parent, samePath, VIRTUAL } from "./lib/path";
+import { linkSlotAt, markLink, type LinkSlot } from "./sidebarDrag";
 import { refreshPath, type FileItem } from "./state/listing";
+import { tagName, tagsOf, toggleTag } from "./lib/tags";
 import { labelForPath } from "./state/system";
 import { reportError } from "./state/ui";
 import { activeTabOf, currentPath, ws, type PaneId } from "./state/workspace";
@@ -44,18 +46,22 @@ export interface DropTarget {
   path: string;
   pane: PaneId;
   el: HTMLElement | null;
+  /** a gap between the pinned folders of the sidebar: pinned there, nothing moves on the disk */
+  pin?: LinkSlot;
 }
 
 /** The destination under a point (CSS pixels), or null when nothing there accepts files. */
 export function dropTargetAt(x: number, y: number, dragged: string[] = source?.paths ?? []): DropTarget | null {
   const el = document.elementFromPoint(x, y) as HTMLElement | null;
   if (!el) return null;
+  const pin = el.closest("[data-links]") && !dragged.some((d) => inArchive(d) || isVirtual(d)) ? linkSlotAt(x, y, true) : null;
+  if (pin) return { path: "", pane: ws().activePane, el: null, pin };
   const paneEl = el.closest("[data-pane]") as HTMLElement | null;
   const pane: PaneId = paneEl?.dataset.pane === "right" ? "right" : paneEl?.dataset.pane === "left" ? "left" : ws().activePane;
   const explicit = el.closest("[data-drop-path]") as HTMLElement | null;
   const fromZip = dragged.some((d) => archiveOf(d));
   const accepts = (p: string) =>
-    (!isVirtual(p) || (p === VIRTUAL.recycle && !fromZip)) && !inArchive(p) && !dragged.some((d) => samePath(d, p));
+    (!isVirtual(p) || (p === VIRTUAL.recycle && !fromZip) || (p.startsWith("::tag:") && !fromZip)) && !inArchive(p) && !dragged.some((d) => samePath(d, p));
   if (explicit?.dataset.dropPath && accepts(explicit.dataset.dropPath)) return { path: explicit.dataset.dropPath, pane, el: explicit };
   if (!paneEl) return null;
   const p = currentPath(activeTabOf(pane));
@@ -64,6 +70,11 @@ export function dropTargetAt(x: number, y: number, dragged: string[] = source?.p
 }
 
 async function drop(paths: string[], target: DropTarget) {
+  if (target.pin) return pinToSidebar(paths, target.pin);
+  if (target.path.startsWith("::tag:")) {
+    const tag = target.path.slice(6);
+    return void toggleTag(paths.filter((p) => !tagsOf(p).includes(tag)), tag);
+  }
   if (target.path === VIRTUAL.recycle) {
     // never recycle files that came from another app's virtual location by accident: paths are real here
     return api.recycle(paths).then(
@@ -91,6 +102,7 @@ export function useFileDrop() {
       const p = event.payload;
       if (p.type === "leave") {
         highlight(null);
+        markLink(null);
         setHint(null);
         return;
       }
@@ -102,6 +114,7 @@ export function useFileDrop() {
       const target = dropTargetAt(x, y, paths.length ? paths : (source?.paths ?? []));
       if (p.type === "drop") {
         highlight(null);
+        markLink(null);
         setHint(null);
         // items dragged out of a ZIP arrive without file paths (the shell offers them as virtual files)
         const dropped = p.paths.length ? p.paths : (source?.paths.filter((s) => archiveOf(s)) ?? []);
@@ -109,6 +122,7 @@ export function useFileDrop() {
         return;
       }
       highlight(target?.el ?? null);
+      markLink(target?.pin ?? null);
       const name = target ? (labelForPath(target.path) ?? (basename(target.path) || target.path)) : "";
       const n = count || source?.paths.length || 0;
       setHint(
@@ -116,8 +130,11 @@ export function useFileDrop() {
           ? {
               x,
               y,
-              text:
-                target.path === VIRTUAL.recycle
+              text: target.pin
+                ? t("Pin {items} to the sidebar", { items: plural(n, "item") })
+                : target.path.startsWith("::tag:")
+                  ? t("Tag {items}: {name}", { items: plural(n, "item"), name: tagName(target.path.slice(6)) })
+                  : target.path === VIRTUAL.recycle
                   ? t("Move {items} to the Recycle Bin", { items: plural(n, "item") })
                   : t("{items} → “{folder}”", { items: plural(n, "item"), folder: name }),
             }

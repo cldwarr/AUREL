@@ -1,3 +1,4 @@
+import { Copy, PencilLine, Scissors, Trash2 } from "lucide-react";
 import { ui } from "./state/ui";
 import { TAGS, tagName, tagsOf, toggleTag } from "./lib/tags";
 import { createHardLink } from "./components/NtfsDetails";
@@ -19,11 +20,14 @@ import {
   openSelection,
   openWith,
   paste,
+  newSidebarSection,
+  pinnedLink,
   pinToSidebar,
   properties,
   setSort,
   setView,
   startRename,
+  unpin,
   toggleHidden,
   toggleQuickLook,
   canShare,
@@ -32,6 +36,7 @@ import {
   shareItems,
 } from "./actions";
 import { api } from "./ipc/api";
+import { comboLabel } from "./lib/keys";
 import { archiveOf, basename, inArchive, isShellPath, isVirtual, parent } from "./lib/path";
 import type { FileItem } from "./state/listing";
 import { folderPalette } from "./lib/folderColors";
@@ -42,6 +47,17 @@ import { ws, type PaneId } from "./state/workspace";
 import { plural, t } from "./i18n";
 const RUNNABLE = new Set(["exe", "msi", "bat", "cmd", "ps1", "com"]);
 const sep = (id: string): MenuItem => ({ id, label: "", separator: true });
+
+/** Pins to the sidebar: to Favorites, or to one of the user's own sections when there are any. */
+function pinItem(paths: string[]): MenuItem {
+  const pinned = paths.map(pinnedLink);
+  if (pinned.every((l) => l)) return { id: "pin", label: t("Unpin from Sidebar"), run: () => pinned.forEach((l) => unpin(l!.id)) };
+  const { sections } = useSettings.getState();
+  const label = t("Pin to Sidebar");
+  if (!sections.length) return { id: "pin", label, run: () => void pinToSidebar(paths) };
+  const to = (list: string, name: string): MenuItem => ({ id: `pin-${list}`, label: name, run: () => void pinToSidebar(paths, { list, before: null }) });
+  return { id: "pin", label, submenu: [to("favorites", t("Favorites")), ...sections.map((s) => to(s.id, s.title)), sep("p"), { id: "pin-new", label: t("New Section…"), run: () => void newSidebarSection(paths) }] };
+}
 
 /** Opens the full native Explorer menu (all shell extensions) at the given client point. */
 export async function nativeMenu(pane: PaneId, items: FileItem[], clientX: number, clientY: number, extended = false) {
@@ -94,7 +110,20 @@ export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x:
   if (archiveOf(item.path)) return archiveItemMenu(pane, item, selection);
   if (isShellPath(item.path)) return shellItemMenu(pane, item, selection);
   const many = selection.length > 1;
-  const items: MenuItem[] = [];
+  // the four used most, always in the same place: at the top, right under the cursor
+  const items: MenuItem[] = [
+    {
+      id: "quick",
+      label: "",
+      buttons: [
+        { id: "cut", label: t("Cut"), icon: Scissors, title: `${t("Cut")} (Ctrl+X)`, run: () => void copySelection(true) },
+        { id: "copy", label: t("Copy"), icon: Copy, title: `${t("Copy")} (Ctrl+C)`, run: () => void copySelection(false) },
+        { id: "rename", label: t("Rename"), icon: PencilLine, title: `${many ? t("Rename {items}…", { items: plural(selection.length, "item") }) : t("Rename")} (F2)`, run: () => startRename() },
+        { id: "recycle", label: t("Delete"), icon: Trash2, danger: true, title: `${t("Move to Recycle Bin")} (Del)`, run: () => void deleteSelection(false) },
+      ],
+    },
+    sep("s0"),
+  ];
   if (item.isDir) {
     items.push(
       { id: "open", label: t("Open"), run: () => (many ? openSelection() : openItem(item)) },
@@ -118,20 +147,13 @@ export function itemMenu(pane: PaneId, item: FileItem, selection: FileItem[], x:
       { id: "x-all", label: t("Extract All…"), run: () => void extractArchive(item.path, false, pane) },
       { id: "x-here", label: t("Extract Here"), run: () => void extractArchive(item.path, true, pane) },
     );
-  items.push(
-    sep("s1"),
-    { id: "cut", label: t("Cut"), shortcut: "Ctrl+X", run: () => copySelection(true) },
-    { id: "copy", label: t("Copy"), shortcut: "Ctrl+C", run: () => copySelection(false) },
-  );
+  items.push(sep("s1"));
   if (item.isDir && !many) items.push({ id: "paste", label: t("Paste into Folder"), shortcut: "", run: () => paste(item.path) });
   items.push(
     { id: "path", label: many ? t("Copy Paths") : t("Copy Path"), shortcut: "Ctrl+Shift+C", run: () => copyPaths() },
-    sep("s2"),
-    { id: "rename", label: many ? t("Rename {items}…", { items: plural(selection.length, "item") }) : t("Rename"), shortcut: "F2", run: () => startRename() },
-    { id: "recycle", label: t("Move to Recycle Bin"), shortcut: "Del", run: () => deleteSelection(false) },
     { id: "delete", label: t("Delete Permanently"), shortcut: "Shift+Del", danger: true, run: () => deleteSelection(true) },
   );
-  if (!many) items.push(sep("s3"), { id: "pin", label: t("Add to Favorites"), run: () => pinToSidebar(item.path, !item.isDir) });
+  items.push(sep("s3"), pinItem(selection.map((i) => i.path)));
   {
     const tagged = (id: string) => selection.every((i) => tagsOf(i.path).includes(id));
     items.push({
@@ -249,7 +271,7 @@ export function moreMenu(pane: PaneId, x: number, y: number): MenuItem[] {
     { id: "preview", label: t("Preview pane"), shortcut: "Alt+P", checked: s.showPreview, run: () => s.set({ showPreview: !s.showPreview }) },
     { id: "dual", label: t("Dual pane"), shortcut: "Ctrl+Shift+D", checked: ws().dual, run: () => ws().toggleDual() },
     { id: "tabs", label: t("Always show the tab bar"), checked: s.tabBar === "always", run: () => s.set({ tabBar: s.tabBar === "always" ? "auto" : "always" }) },
-    { id: "find", label: t("Quick open"), shortcut: "Ctrl+K", run: () => ui().set({ paletteOpen: true }) },
+    { id: "find", label: t("Quick open"), shortcut: comboLabel(s.quickOpenKey), run: () => ui().set({ paletteOpen: true }) },
     { id: "settings", label: t("Settings"), shortcut: "Ctrl+,", run: () => ui().set({ settingsOpen: true }) },
   ];
 }
@@ -282,7 +304,7 @@ export function backgroundMenu(pane: PaneId, x: number, y: number): MenuItem[] {
     { id: "ext", label: t("Show File Extensions"), checked: s.showExtensions, run: () => s.set({ showExtensions: !s.showExtensions }) },
     sep("c"),
     { id: "path", label: t("Copy Path"), disabled: virtual, run: () => copyPaths([path]) },
-    { id: "pin", label: t("Add to Favorites"), disabled: virtual, run: () => pinToSidebar(path) },
+    ...(virtual ? [] : [pinItem([path])]),
     { id: "dupes", label: t("Find Duplicates in This Folder…"), disabled: virtual, run: () => ui().set({ duplicates: [path] }) },
     { id: "win", label: t("Open in New Window"), run: () => openInNewWindow(path) },
     { id: "explorer", label: t("Open in File Explorer"), disabled: virtual, run: () => api.openInExplorer(path).catch((e) => reportError(e)) },

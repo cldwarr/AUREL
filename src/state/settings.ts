@@ -4,7 +4,6 @@ export type ViewMode = "icons" | "list" | "details" | "columns" | "gallery";
 export type ThemeChoice = "system" | "light" | "dark";
 /** Colour scheme on top of light / dark (see tokens.css). */
 export type Palette = "default" | "graphite" | "midnight" | "slate" | "sand" | "forest" | "lagoon" | "lavender" | "rose" | "oled";
-export type LiquidSceneId = "silver" | "pearl" | "mist" | "linen" | "graphite" | "aurora" | "ocean" | "dusk" | "accent" | "desktop";
 export type ColumnId = "name" | "modified" | "kind" | "size" | "created" | "attrs" | "location";
 
 export interface ColumnConfig {
@@ -38,11 +37,8 @@ export interface Settings {
   glass: boolean;
   /** UI language; changing it reloads the window (see i18n). */
   language?: "system" | "en" | "ru";
-  /** With `glass`: see-through Acrylic, wallpaper-tinted Mica, or the Liquid Glass look. */
-  material: "acrylic" | "mica" | "liquid";
-  /** Liquid Glass: the picture behind the glass, and how clear the glass is (0–100). */
-  liquidScene: LiquidSceneId;
-  liquidClarity: number;
+  /** With `glass`: Mica (tinted with the wallpaper) or Acrylic (see-through). */
+  material: "mica" | "acrylic";
   showHidden: boolean;
   showSystem: boolean;
   showExtensions: boolean;
@@ -57,6 +53,8 @@ export interface Settings {
   /** Favorites = known folders (ids) + pinned paths, in display order. */
   favorites: SidebarLink[];
   sections: SidebarSection[];
+  /** Order of the sidebar's sections: "favorites", "locations", "tags" and ids of own ones. */
+  sidebarOrder: string[];
   collapsed: Record<string, boolean>;
   confirmPermanentDelete: boolean;
   /** Double-clicking a .zip browses it like a folder instead of opening the default app. */
@@ -69,6 +67,11 @@ export interface Settings {
   tabBar: "auto" | "always";
   /** Icons of the sidebar in the accent colour, or each folder in its own. */
   sidebarIcons: "accent" | "color";
+  /** Markdown files are previewed as they are written, not as a page. */
+  mdSource: boolean;
+  /** Keys that open Quick open (see lib/keys), and whether they do so from other programs too. */
+  quickOpenKey: string;
+  quickOpenGlobal: boolean;
   /** Which defaults the saved settings have been brought up to. */
   revision: number;
   /** Use a running Everything (voidtools) for search and folder sizes. */
@@ -88,6 +91,8 @@ export interface Settings {
   indexExcluded: string[] | null;
 }
 
+export const QUICK_OPEN_KEY = "Ctrl+KeyK";
+
 const defaults: Settings = {
   theme: "system",
   accent: "system",
@@ -95,9 +100,7 @@ const defaults: Settings = {
   folderColor: "accent",
   folderColors: {},
   glass: true,
-  material: "acrylic",
-  liquidScene: "silver",
-  liquidClarity: 80,
+  material: "mica",
   showHidden: false,
   showSystem: false,
   showExtensions: true,
@@ -126,6 +129,7 @@ const defaults: Settings = {
     { id: "known:videos", path: "known:videos" },
   ],
   sections: [],
+  sidebarOrder: ["favorites", "locations", "tags"],
   collapsed: {},
   confirmPermanentDelete: true,
   openZipAsFolder: true,
@@ -134,7 +138,10 @@ const defaults: Settings = {
   restoreSession: true,
   tabBar: "auto",
   sidebarIcons: "accent",
-  revision: 1,
+  mdSource: false,
+  quickOpenKey: QUICK_OPEN_KEY,
+  quickOpenGlobal: false,
+  revision: 2,
   useEverything: true,
   useIndex: true,
   tags: {},
@@ -156,6 +163,11 @@ function load(): Settings {
     // 0.4: Name, Size, Kind, Date is the new order; one the user made stays
     if (!parsed.revision && merged.columns.map((c) => c.id).join() === "name,modified,kind,size,created,attrs")
       merged.columns = defaults.columns.map((d) => merged.columns.find((c) => c.id === d.id)!);
+    // 0.5: Mica is the material of the window; Liquid Glass is gone
+    if ((parsed.revision ?? 0) < 2) {
+      merged.material = "mica";
+      for (const gone of ["liquidScene", "liquidClarity"]) delete (merged as unknown as Record<string, unknown>)[gone];
+    }
     merged.revision = defaults.revision;
     // keep columns that were added in newer versions
     const ids = new Set(merged.columns.map((c) => c.id));

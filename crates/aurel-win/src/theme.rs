@@ -50,16 +50,6 @@ pub fn appearance() -> SystemAppearance {
     }
 }
 
-/// The image file of the desktop wallpaper, or `None` for a plain colour.
-pub fn desktop_wallpaper() -> Option<String> {
-    use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
-    let mut buf = [0u16; 1024];
-    unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, buf.len() as u32, Some(buf.as_mut_ptr() as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) }.ok()?;
-    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    let path = String::from_utf16_lossy(&buf[..len]);
-    (!path.is_empty() && std::path::Path::new(&path).is_file()).then_some(path)
-}
-
 pub fn windows_build() -> u32 {
     let k = wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
     let v = wide("CurrentBuildNumber");

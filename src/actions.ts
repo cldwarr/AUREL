@@ -12,7 +12,8 @@ import { plural } from "./lib/format";
 import { archiveOf, basename, inArchive, isArchiveName, isShellPath, isVirtual, isWithin, join, parent, samePath, shellId, stem, VIRTUAL, volumeOf } from "./lib/path";
 import { refreshPath, useListing, type FileItem } from "./state/listing";
 import { useSelection } from "./state/selection";
-import { setFolderColor, settings, useSettings, type ViewMode } from "./state/settings";
+import { setFolderColor, settings, useSettings, type SidebarLink, type ViewMode } from "./state/settings";
+import { addSection, placeLinks, type LinkSlot } from "./sidebarDrag";
 import { resolveLink, sys } from "./state/system";
 import { startArchiveJob, startTransfer } from "./state/transfers";
 import { confirmDialog, promptDialog, reportError, ui } from "./state/ui";
@@ -564,6 +565,21 @@ export async function openLinkLocation(item: FileItem, pane: PaneId = ws().activ
   }
 }
 
+/** Goes to the folder a file lies in and selects it. */
+export async function showInFolder(path: string, pane: PaneId = ws().activePane) {
+  try {
+    const r = await api.resolvePath(path);
+    const dir = parent(r.path);
+    if (!dir) return navigate(r.path, pane);
+    ws().navigate(pane, dir);
+    const tabId = activeTabOf(pane).id;
+    await useListing.getState().load(tabId, dir, { soft: true });
+    useSelection.getState().setMany(tabId, [r.path]);
+  } catch (e) {
+    reportError(e, t("Can't find"));
+  }
+}
+
 export function openWith(path?: string) {
   const p = path ?? ctx().selected.find((i) => !i.isDir)?.path;
   if (p) api.openWith(p).catch((e) => reportError(e, t("Open with")));
@@ -600,14 +616,31 @@ export function toggleQuickLook() {
 
 /* ---------------- sidebar ---------------- */
 
-export function pinToSidebar(path: string, file = false) {
-  const s = useSettings.getState();
-  if (s.favorites.some((f) => resolveLink(f.path)?.toLowerCase() === path.toLowerCase())) {
-    ui().toast(t("Already in Favorites"));
-    return;
-  }
-  s.set({ favorites: [...s.favorites, { id: `pin:${Date.now()}`, path, label: basename(path), ...(file ? { file: true } : {}) }] });
-  ui().toast(t("Added “{name}” to Favorites", { name: basename(path) }), "success");
+/** The pinned link of a path, wherever in the sidebar it is. */
+export function pinnedLink(path: string): SidebarLink | undefined {
+  const s = settings();
+  return [...s.favorites, ...s.sections.flatMap((x) => x.items)].find((l) => resolveLink(l.path)?.toLowerCase() === path.toLowerCase());
+}
+
+/** Pins folders (or files, as bookmarks) to the sidebar: to a gap in one of its lists, else to the end of
+ *  Favorites. What is pinned already moves there. */
+export async function pinToSidebar(paths: string[], slot: LinkSlot = { list: "favorites", before: null }) {
+  const entries = await api.statMany(paths).catch(() => []);
+  const links = paths.flatMap((path, i) => pinnedLink(path) ?? (entries[i] ? { id: `pin:${Date.now()}${i}`, path, label: basename(path) || path, ...(entries[i].d ? {} : { file: true }) } : []));
+  if (!links.length) return;
+  placeLinks(links, slot);
+  const s = settings();
+  const title = s.sections.find((x) => x.id === slot.list)?.title ?? t("Favorites");
+  if (s.collapsed[slot.list]) s.set({ collapsed: { ...s.collapsed, [slot.list]: false } });
+  ui().toast(links.length === 1 ? t("Pinned “{name}” to “{section}”", { name: links[0].label ?? basename(paths[0]), section: title }) : t("Pinned {items} to “{section}”", { items: plural(links.length, "item"), section: title }), "success");
+}
+
+/** Asks for a name and adds a section to the sidebar, with these folders in it. */
+export async function newSidebarSection(paths: string[] = []) {
+  const title = (await promptDialog({ title: t("New Sidebar Section"), value: "", placeholder: t("Section name"), confirmLabel: t("Create") }))?.trim();
+  if (!title) return;
+  const id = addSection(title);
+  if (paths.length) await pinToSidebar(paths, { list: id, before: null });
 }
 
 export function unpin(id: string) {

@@ -21,22 +21,31 @@ One calm row of tools, the folder's name in the title, a plain sidebar, a stripe
 
 <p align="center"><img src="docs/screenshots/en/dark.webp" alt="The list with a folder opened in place and the preview pane, dark theme" width="860"></p>
 
-## Glass, your way
+## Your sidebar
 
-Buttons, tabs, menus and dialogs are real refracting glass, drawn on the GPU; the sidebar and the files stay flat and quiet. Ten backgrounds, five of them neutral, or your own wallpaper; ten colour schemes, light and dark, any accent, any folder colour. Prefer it quieter? Switch to Transparent, Mica or Solid.
+Pin any folder: from its menu, with the **+** beside a section, or by dropping it between the others. Add sections of your own and drag them, Favorites, Locations and Tags into the order you like.
 
-<p align="center"><img src="docs/screenshots/backgrounds.webp" alt="Glass, your way" width="860"></p>
-<p align="center"><img src="docs/screenshots/en/settings.webp" alt="Glass, your way" width="860"></p>
+## Markdown, as it should look
+
+<kbd>Space</kbd> on a `.md` file shows a page: headings, tables, task lists, code, the pictures beside it. **Page / Source** or <kbd>Ctrl</kbd>+<kbd>U</kbd> switches to the text and back. The same works in the preview pane and in Gallery.
+
+<p align="center"><img src="docs/screenshots/en/markdown.webp" alt="A Markdown file in Quick Look" width="860"></p>
+
+## Your colours
+
+Mica tints the window with your wallpaper; Transparent and Solid are there too. Ten colour schemes, light and dark, any accent, any folder colour.
+
+<p align="center"><img src="docs/screenshots/en/settings.webp" alt="Settings: themes, colour schemes, accent" width="860"></p>
 
 ## Two panes, many windows
 
-Drag tabs to reorder them, across to the other pane, or out of the window to get a new one, and back in again.
+Drag tabs to reorder them, across to the other pane, or out of the window to get a new one, and back in again. With a single tab, the folder's name at the top is the tab: grab it.
 
 <p align="center"><img src="docs/screenshots/en/dual.webp" alt="Two panes, many windows" width="860"></p>
 
 ## Quick open
 
-<kbd>Ctrl</kbd>+<kbd>K</kbd> opens one field for everything: tabs, places, recent files, commands, a path you type, and files from the index.
+<kbd>Ctrl</kbd>+<kbd>K</kbd> opens one field for everything: tabs, places, recent files, commands, a path you type, and files from the index. Choose your own keys in Settings, and let them work from any program.
 
 <p align="center"><img src="docs/screenshots/en/palette.webp" alt="Quick open" width="860"></p>
 
@@ -63,10 +72,11 @@ Replace, add, number or change case, with regular expressions and a live preview
 
 | Keys | Action |
 | --- | --- |
-| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Quick open |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Quick open (you can choose other keys) |
 | <kbd>Ctrl</kbd>+<kbd>T</kbd> / <kbd>Ctrl</kbd>+<kbd>W</kbd> | New tab / close tab |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | Reopen a closed tab |
 | <kbd>Space</kbd> | Quick Look |
+| <kbd>Ctrl</kbd>+<kbd>U</kbd> | Markdown: page / source |
 | <kbd>→</kbd> / <kbd>←</kbd> | Open / close a folder in the list |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Type a path |
 | <kbd>F2</kbd> | Rename (several items: batch rename) |
@@ -89,4 +99,4 @@ cargo test --workspace        # Rust tests
 
 ## Credits
 
-The glass is [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) by Bilal Abdullah Gürşen (MIT). Built on [Tauri](https://tauri.app), [React](https://react.dev), [Lucide](https://lucide.dev) icons and [TanStack Virtual](https://tanstack.com/virtual). The pictures in the screenshots were drawn for this page.
+Built on [Tauri](https://tauri.app), [React](https://react.dev), [Lucide](https://lucide.dev) icons and [TanStack Virtual](https://tanstack.com/virtual). The pictures in the screenshots were drawn for this page.

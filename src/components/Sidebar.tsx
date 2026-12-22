@@ -1,21 +1,22 @@
 import {
   Box, Camera, ChevronRight, CircleArrowDown, Clock, Cloud, Command, Contact, Disc3, File, Film, Folder, Gamepad2, HardDrive, House, Image, Link, Monitor, Music, Network, PanelLeft, Plus, Search, Server, Settings2, Smartphone, SquareArrowOutUpRight, Star, PanelBottom, Trash2, Usb, type LucideIcon,
 } from "lucide-react";
-import { useState, type DragEvent, type ReactNode } from "react";
-import { canEject, dropOp, ejectDrive, navigate, openInNewWindow, pinToSidebar, transfer, unpin } from "../actions";
+import type { ReactNode } from "react";
+import { canEject, ejectDrive, navigate, newSidebarSection, openInNewWindow, pinnedLink, pinToSidebar, unpin } from "../actions";
+import { beginLinkDrag, beginSectionDrag, moveSection, sectionOrder, useLinkSlot } from "../sidebarDrag";
 import { api } from "../ipc/api";
 import { formatSize } from "../lib/format";
+import { comboLabel } from "../lib/keys";
 import { basename, isShellPath, isVirtual, samePath, shellPath, tagPath, VIRTUAL } from "../lib/path";
-import { TAGS, tagName, toggleTag } from "../lib/tags";
+import { TAGS, tagName } from "../lib/tags";
 import { noteOpened } from "../lib/recent";
 import { FileIcon } from "./FileIcon";
 import { extOf } from "../lib/path";
 import { useSettings, type SidebarLink, type SidebarSection } from "../state/settings";
-import { folderGlyphOf, knownLabel, resolveLink, useSystem } from "../state/system";
+import { folderGlyphOf, knownLabel, labelForPath, resolveLink, useSystem } from "../state/system";
 import { promptDialog, reportError, useUi, type MenuItem } from "../state/ui";
 import { currentPath, useWorkspace } from "../state/workspace";
 import { FolderIcon, FolderSymbol, glyphColors, useFolderColor, type Glyph } from "./FileIcon";
-import { DRAG_MIME, readDrag } from "./dnd";
 import { EjectGlyph } from "./icons";
 
 import { t } from "../i18n";
@@ -34,50 +35,21 @@ interface RowProps {
   active: boolean;
   trailing?: ReactNode;
   onContext?: (e: React.MouseEvent) => void;
-  draggableId?: string;
-  onReorder?: (draggedId: string, before: boolean) => void;
-  /** a bookmarked file: opens instead of navigating */
-  file?: boolean;
+  /** a pinned folder or file: can be dragged to another place */
+  link?: SidebarLink;
+  /** the line that shows where something dragged would go */
+  drop?: "" | "before" | "after";
 }
 
-function Row({ label, icon, path, active, trailing, onContext, draggableId, onReorder, file }: RowProps) {
-  const [drop, setDrop] = useState<"" | "into" | "before" | "after">("");
-  const tag = path.startsWith("::tag:") ? path.slice(6) : null;
-  const acceptsFiles = !file && (!isVirtual(path) || path === VIRTUAL.recycle || !!tag || isShellPath(path));
-  const onDragOver = (e: DragEvent) => {
-    const types = e.dataTransfer.types;
-    if (types.includes("application/x-aurel-sidebar") && onReorder) {
-      e.preventDefault();
-      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      setDrop(e.clientY < r.top + r.height / 2 ? "before" : "after");
-      return;
-    }
-    if (types.includes(DRAG_MIME) && acceptsFiles) {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = e.ctrlKey ? "copy" : "move";
-      setDrop("into");
-    }
-  };
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    const mode = drop;
-    setDrop("");
-    const sid = e.dataTransfer.getData("application/x-aurel-sidebar");
-    if (sid && onReorder) return onReorder(sid, mode === "before");
-    const data = readDrag(e.dataTransfer);
-    if (!data) return;
-    if (path === VIRTUAL.recycle) {
-      api.recycle(data.paths).catch((err) => reportError(err, t("Delete")));
-      return;
-    }
-    // dropping on a tag tags the items
-    if (tag) return void toggleTag(data.paths.filter((p) => !useSettings.getState().tags[p.toLowerCase()]?.includes(tag)), tag);
-    void transfer(dropOp(data.paths, path, e), data.paths, path);
-  };
+function Row({ label, icon, path, active, trailing, onContext, link, drop }: RowProps) {
+  const file = link?.file;
+  const acceptsFiles = !file && (!isVirtual(path) || path === VIRTUAL.recycle || path.startsWith("::tag:") || isShellPath(path));
   return (
     <div
       data-drop-path={acceptsFiles ? path : undefined}
       className={`sb-row${active ? " active" : ""}${drop ? ` drop-${drop}` : ""}`}
+      data-link={link?.id}
+      onPointerDown={link && ((e) => beginLinkDrag(e, link))}
       onClick={(e) =>
         file
           ? (noteOpened(path, false), api.openPath(path).catch((err) => reportError(err, t("Couldn't open “{name}”", { name: label }))))
@@ -87,11 +59,6 @@ function Row({ label, icon, path, active, trailing, onContext, draggableId, onRe
       }
       onAuxClick={(e) => e.button === 1 && useWorkspace.getState().newTab(useWorkspace.getState().activePane, path, { background: true })}
       onContextMenu={onContext}
-      onDragOver={onDragOver}
-      onDragLeave={() => setDrop("")}
-      onDrop={onDrop}
-      draggable={!!draggableId}
-      onDragStart={(e) => draggableId && e.dataTransfer.setData("application/x-aurel-sidebar", draggableId)}
       title={isVirtual(path) ? label : path}
       role="link"
     >
@@ -102,16 +69,28 @@ function Row({ label, icon, path, active, trailing, onContext, draggableId, onRe
   );
 }
 
-/** `plain`: grey icons (drives, network), as opposed to the accent colour of folders. */
-function Section({ id, title, children, onAdd, plain }: { id: string; title: string; children: ReactNode; onAdd?: () => void; plain?: boolean }) {
+/** One section: its title folds it, moves it when dragged, and has its own menu. `links`: folders can be pinned in it.
+ *  `plain`: grey icons (drives, network), as opposed to the accent colour of folders. */
+function Section({ id, title, children, onAdd, menu, links, plain }: { id: string; title: string; children: ReactNode; onAdd?: (e: React.MouseEvent) => void; menu: () => MenuItem[]; links?: boolean; plain?: boolean }) {
   const collapsed = useSettings((s) => !!s.collapsed[id]);
   const set = useSettings((s) => s.set);
+  // folded, a drop goes into it all the same: the title shows it
+  const target = useLinkSlot((s) => collapsed && s.slot?.list === id);
   return (
-    <div className={`sb-section${plain ? " plain" : ""}`}>
-      <div className="sb-title" onClick={() => set({ collapsed: { ...useSettings.getState().collapsed, [id]: !collapsed } })}>
+    <div className={`sb-section${plain ? " plain" : ""}`} data-section={id} data-links={links ? id : undefined}>
+      <div
+        className={`sb-title${target ? " drop-into" : ""}`}
+        onClick={() => set({ collapsed: { ...useSettings.getState().collapsed, [id]: !collapsed } })}
+        onPointerDown={(e) => beginSectionDrag(e, id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          useUi.getState().openMenu({ x: e.clientX, y: e.clientY, items: menu() });
+        }}
+      >
         <span className="truncate">{title}</span>
         {onAdd && (
-          <button className="sb-title-btn" onClick={(e) => (e.stopPropagation(), onAdd())} title={t("Add")}>
+          <button className="sb-title-btn" onClick={(e) => (e.stopPropagation(), onAdd(e))} title={t("Pin a folder or add a section")} aria-label={t("Pin a folder or add a section")}>
             <Plus size={13} />
           </button>
         )}
@@ -167,7 +146,11 @@ export function Sidebar() {
   const set = useSettings((s) => s.set);
   const drives = useSystem((s) => s.drives);
   const devices = useSystem((s) => s.devices);
-  const known = useSystem((s) => s.known);
+  useSystem((s) => s.known); // the folders of the user resolve once it is there
+  const slot = useLinkSlot((s) => s.slot);
+  const quickOpenKey = useSettings((s) => s.quickOpenKey);
+  const savedOrder = useSettings((s) => s.sidebarOrder);
+  const order = sectionOrder(savedOrder, sections);
   const binCount = useSystem((s) => s.binCount);
   const current = useCurrentPath();
   const openMenu = useUi((s) => s.openMenu);
@@ -182,7 +165,7 @@ export function Sidebar() {
       { id: "win", label: t("Open in New Window"), run: () => openInNewWindow(path) },
       { id: "s1", label: "", separator: true },
       { id: "rename", label: t("Rename…"), disabled: link.path.startsWith("known:"), run: () => renameLink(link, sectionId) },
-      { id: "remove", label: sectionId ? t("Remove from Section") : t("Remove from Favorites"), run: () => unpin(link.id) },
+      { id: "remove", label: t("Unpin from Sidebar"), run: () => unpin(link.id) },
       { id: "s2", label: "", separator: true },
       { id: "props", label: t("Properties"), run: () => api.properties(path).catch((err) => reportError(err)) },
     ];
@@ -200,39 +183,40 @@ export function Sidebar() {
     }
   };
 
-  const reorder = (list: SidebarLink[], apply: (l: SidebarLink[]) => void) => (targetId: string) => (draggedId: string, before: boolean) => {
-    const from = list.findIndex((l) => l.id === draggedId);
-    if (from < 0 || draggedId === targetId) return;
-    const next = [...list];
-    const [moved] = next.splice(from, 1);
-    let to = next.findIndex((l) => l.id === targetId);
-    if (!before) to += 1;
-    next.splice(to, 0, moved);
-    apply(next);
+  /** Up, down: the same as dragging the title, from the keyboard and for those who look in the menu. */
+  const sectionMenu = (id: string, own: MenuItem[] = []): MenuItem[] => {
+    const at = order.indexOf(id);
+    return [
+      ...own,
+      ...(own.length ? [{ id: "s1", label: "", separator: true }] : []),
+      { id: "up", label: t("Move Up"), disabled: at === 0, run: () => moveSection(id, at - 1) },
+      { id: "down", label: t("Move Down"), disabled: at === order.length - 1, run: () => moveSection(id, at + 1) },
+      { id: "s2", label: "", separator: true },
+      { id: "new", label: t("New Section…"), run: () => void newSidebarSection() },
+    ];
+  };
+  const pinCurrent = (list: string): MenuItem => ({ id: "pin", label: isVirtual(current) ? t("Pin This Folder") : t("Pin “{name}”", { name: labelForPath(current) ?? basename(current) }), disabled: isVirtual(current) || !!(list === "favorites" ? favorites : (sections.find((s) => s.id === list)?.items ?? [])).find((l) => l.id === pinnedLink(current)?.id), run: () => void pinToSidebar([current], { list, before: null }) });
+  const customMenu = (sec: SidebarSection) =>
+    sectionMenu(sec.id, [
+      pinCurrent(sec.id),
+      { id: "rename", label: t("Rename Section…"), run: async () => { const name = await promptDialog({ title: t("Rename Section"), value: sec.title, confirmLabel: t("Rename") }); if (name) set({ sections: useSettings.getState().sections.map((s) => (s.id === sec.id ? { ...s, title: name } : s)) }); } },
+      { id: "remove", label: t("Remove Section"), danger: true, run: () => set({ sections: useSettings.getState().sections.filter((s) => s.id !== sec.id) }) },
+    ]);
+  /** "+" beside the title */
+  const addMenu = (list: string) => (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    openMenu({ x: r.left, y: r.bottom + 4, items: [pinCurrent(list), { id: "new", label: t("New Section…"), run: () => void newSidebarSection() }] });
   };
 
-  const favReorder = reorder(favorites, (l) => set({ favorites: l }));
-
-  const addSection = async () => {
-    const title = await promptDialog({ title: t("New Sidebar Section"), value: "", placeholder: t("Section name"), confirmLabel: t("Create") });
-    if (!title) return;
-    set({ sections: [...sections, { id: `sec:${Date.now()}`, title, items: [] }] });
+  /** The pinned folders of a list, with the line where a dragged one would go. */
+  const links = (list: SidebarLink[], sectionId: string | null) => {
+    const shown = list.filter((l) => resolveLink(l.path));
+    const at = slot?.list === (sectionId ?? "favorites") ? slot : null;
+    if (!shown.length) return <div className={`sb-empty${at ? " drop-into" : ""}`}>{t("Drag folders here")}</div>;
+    return shown.map((l, i) => renderLink(l, sectionId, at?.before === l.id ? "before" : at && !at.before && i === shown.length - 1 ? "after" : ""));
   };
 
-  const sectionMenu = (sec: SidebarSection) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    openMenu({
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { id: "add", label: t("Add Current Folder"), disabled: isVirtual(current), run: () => set({ sections: useSettings.getState().sections.map((s) => (s.id === sec.id ? { ...s, items: [...s.items, { id: `pin:${Date.now()}`, path: current, label: basename(current) }] } : s)) }) },
-        { id: "rename", label: t("Rename Section…"), run: async () => { const name = await promptDialog({ title: t("Rename Section"), value: sec.title, confirmLabel: t("Rename") }); if (name) set({ sections: useSettings.getState().sections.map((s) => (s.id === sec.id ? { ...s, title: name } : s)) }); } },
-        { id: "remove", label: t("Remove Section"), danger: true, run: () => set({ sections: useSettings.getState().sections.filter((s) => s.id !== sec.id) }) },
-      ],
-    });
-  };
-
-  const renderLink = (l: SidebarLink, sectionId: string | null, onReorder?: (id: string, before: boolean) => void) => {
+  const renderLink = (l: SidebarLink, sectionId: string | null, drop: "" | "before" | "after") => {
     const path = resolveLink(l.path);
     if (!path) return null;
     const knownId = l.path.startsWith("known:") ? l.path.slice(6) : undefined;
@@ -244,26 +228,128 @@ export function Sidebar() {
         path={path}
         active={samePath(current, path)}
         icon={l.file ? <FileIcon item={{ name: basename(path), path, isDir: false, size: 0, modified: 0, created: 0, attrs: 0, link: 0, ext: extOf(basename(path)), hidden: false, system: false }} size={16} /> : <LinkIcon path={path} knownId={knownId} />}
-        file={l.file}
         onContext={linkMenu(l, sectionId)}
-        draggableId={l.id}
-        onReorder={onReorder}
+        link={l}
+        drop={drop}
       />
     );
   };
 
-  // dropping a folder on the Favorites header pins it
-  const onFavDrop = (e: DragEvent) => {
-    const data = readDrag(e.dataTransfer);
-    if (!data) return;
-    e.preventDefault();
-    data.paths.forEach((p) => pinToSidebar(p));
+  const parts: Record<string, () => ReactNode> = {
+    favorites: () => (
+      <Section id="favorites" key="favorites" title={t("Favorites")} onAdd={addMenu("favorites")} menu={() => sectionMenu("favorites", [pinCurrent("favorites")])} links>
+        {links(favorites, null)}
+      </Section>
+    ),
+    locations: () => (
+      <Section id="locations" key="locations" title={t("Locations")} menu={() => sectionMenu("locations")} plain>
+        {drives.map((d) => (
+          <Row
+            key={d.path}
+            label={d.label ? `${d.label} (${d.letter}:)` : `${d.kind === "fixed" ? t("Local Disk") : d.kind === "removable" ? t("USB Drive") : d.kind === "network" ? t("Network Drive") : t("Drive")} (${d.letter}:)`}
+            path={d.path}
+            active={samePath(current, d.path)}
+            icon={<DriveIcon kind={d.kind} />}
+            trailing={
+              <>
+                {d.ready && d.total > 0 && !canEject(d) && (
+                  <span className="sb-meter" title={t("{free} free of {total}", { free: formatSize(d.free), total: formatSize(d.total) })}>
+                    <i style={{ width: `${Math.round((1 - d.free / d.total) * 100)}%` }} />
+                  </span>
+                )}
+                {canEject(d) && (
+                  <button
+                    className="sb-eject"
+                    title={t("Eject")}
+                    aria-label={t("Eject")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void ejectDrive(d);
+                    }}
+                  >
+                    <EjectGlyph />
+                  </button>
+                )}
+              </>
+            }
+            onContext={(e) => {
+              e.preventDefault();
+              openMenu({
+                x: e.clientX,
+                y: e.clientY,
+                items: [
+                  { id: "open", label: t("Open"), run: () => navigate(d.path) },
+                  { id: "tab", label: t("Open in New Tab"), run: () => useWorkspace.getState().newTab(useWorkspace.getState().activePane, d.path) },
+                  { id: "s", label: "", separator: true },
+                  ...(canEject(d) ? [{ id: "eject", label: t("Eject"), run: () => void ejectDrive(d) }] : []),
+                  { id: "props", label: t("Properties"), run: () => api.properties(d.path).catch((err) => reportError(err)) },
+                ],
+              });
+            }}
+          />
+        ))}
+        {devices.map((d) => (
+          <Row key={d.id} label={d.name} path={shellPath(d.id)} active={current === shellPath(d.id)} icon={<Smartphone {...ICON} />} />
+        ))}
+        <Row label={t("Network")} path={VIRTUAL.network} active={current === VIRTUAL.network} icon={<Network {...ICON} />} />
+        <Row
+          label={t("Recycle Bin")}
+          path={VIRTUAL.recycle}
+          active={current === VIRTUAL.recycle}
+          icon={<Trash2 {...ICON} />}
+          trailing={binCount > 0 ? <span className="sb-badge">{binCount > 999 ? "999+" : binCount}</span> : null}
+        />
+      </Section>
+    ),
+    tags: () => (
+      <Section id="tags" key="tags" title={t("Tags")} menu={() => sectionMenu("tags")}>
+        {TAGS.map((g) => (
+          <Row
+            key={g.id}
+            label={tagName(g.id)}
+            path={tagPath(g.id)}
+            active={current === tagPath(g.id)}
+            icon={<span className="sb-tag" style={{ background: g.color }} />}
+            onContext={(e) => {
+              e.preventDefault();
+              openMenu({
+                x: e.clientX,
+                y: e.clientY,
+                items: [
+                  { id: "open", label: t("Open"), run: () => navigate(tagPath(g.id)) },
+                  { id: "tab", label: t("Open in New Tab"), run: () => useWorkspace.getState().newTab(useWorkspace.getState().activePane, tagPath(g.id)) },
+                  { id: "s", label: "", separator: true },
+                  {
+                    id: "rename",
+                    label: t("Rename Tag…"),
+                    run: async () => {
+                      const name = await promptDialog({ title: t("Rename Tag"), value: tagName(g.id), confirmLabel: t("Rename") });
+                      if (name?.trim()) set({ tagNames: { ...useSettings.getState().tagNames, [g.id]: name.trim() } });
+                    },
+                  },
+                ],
+              });
+            }}
+          />
+        ))}
+      </Section>
+    ),
+  };
+  const own = (id: string) => {
+    const sec = sections.find((s) => s.id === id);
+    return (
+      sec && (
+        <Section id={id} key={id} title={sec.title} onAdd={addMenu(id)} menu={() => customMenu(sec)} links>
+          {links(sec.items, id)}
+        </Section>
+      )
+    );
   };
 
   return (
     <nav className="sidebar" aria-label={t("Sidebar")}>
       <div className="sb-drag" data-tauri-drag-region>
-        <button className="sb-tool" onClick={() => useUi.getState().set({ paletteOpen: true })} title={t("Quick open (Ctrl+K)")}>
+        <button className="sb-tool" onClick={() => useUi.getState().set({ paletteOpen: true })} title={`${t("Quick open")} (${comboLabel(quickOpenKey)})`}>
           <Command size={16} strokeWidth={1.7} />
         </button>
         <button className="sb-tool" onClick={() => useUi.getState().set({ settingsOpen: true })} title={t("Settings (Ctrl+,)")}>
@@ -273,126 +359,19 @@ export function Sidebar() {
           <PanelLeft size={18} strokeWidth={1.6} />
         </button>
       </div>
-      <div className="sb-scroll">
+      <div
+        className="sb-scroll"
+        onContextMenu={(e) => {
+          if (e.target !== e.currentTarget) return;
+          e.preventDefault();
+          openMenu({ x: e.clientX, y: e.clientY, items: [pinCurrent("favorites"), { id: "new", label: t("New Section…"), run: () => void newSidebarSection() }] });
+        }}
+      >
         <div className="sb-section sb-top">
           <Row label={t("Recent")} path={VIRTUAL.recent} active={current === VIRTUAL.recent} icon={<Clock {...ICON} />} />
           <Row label={t("This PC")} path={VIRTUAL.thisPC} active={current === VIRTUAL.thisPC} icon={<Monitor {...ICON} />} />
         </div>
-        <div onDragOver={(e) => e.dataTransfer.types.includes(DRAG_MIME) && e.preventDefault()} onDrop={onFavDrop}>
-          <Section id="favorites" title={t("Favorites")}>
-            {favorites.map((l) => (l.path.startsWith("known:") && !known[l.path.slice(6) as keyof typeof known] ? null : renderLink(l, null, favReorder(l.id))))}
-          </Section>
-        </div>
-        {sections.map((sec) => (
-          <div key={sec.id} onContextMenu={sectionMenu(sec)}>
-            <Section id={sec.id} title={sec.title}>
-              {sec.items.length === 0 && <div className="sb-empty">{t("Drag folders here")}</div>}
-              {sec.items.map((l) =>
-                renderLink(l, sec.id, reorder(sec.items, (items) => set({ sections: useSettings.getState().sections.map((s) => (s.id === sec.id ? { ...s, items } : s)) }))(l.id)),
-              )}
-              <div
-                className="sb-dropzone"
-                onDragOver={(e) => e.dataTransfer.types.includes(DRAG_MIME) && e.preventDefault()}
-                onDrop={(e) => {
-                  const data = readDrag(e.dataTransfer);
-                  if (!data) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  set({ sections: useSettings.getState().sections.map((s) => (s.id === sec.id ? { ...s, items: [...s.items, ...data.paths.map((p, i) => ({ id: `pin:${Date.now()}${i}`, path: p, label: basename(p) }))] } : s)) });
-                }}
-              />
-            </Section>
-          </div>
-        ))}
-        <Section id="locations" title={t("Locations")} onAdd={addSection} plain>
-          {drives.map((d) => (
-            <Row
-              key={d.path}
-              label={d.label ? `${d.label} (${d.letter}:)` : `${d.kind === "fixed" ? t("Local Disk") : d.kind === "removable" ? t("USB Drive") : d.kind === "network" ? t("Network Drive") : t("Drive")} (${d.letter}:)`}
-              path={d.path}
-              active={samePath(current, d.path)}
-              icon={<DriveIcon kind={d.kind} />}
-              trailing={
-                <>
-                  {d.ready && d.total > 0 && !canEject(d) && (
-                    <span className="sb-meter" title={t("{free} free of {total}", { free: formatSize(d.free), total: formatSize(d.total) })}>
-                      <i style={{ width: `${Math.round((1 - d.free / d.total) * 100)}%` }} />
-                    </span>
-                  )}
-                  {canEject(d) && (
-                    <button
-                      className="sb-eject"
-                      title={t("Eject")}
-                      aria-label={t("Eject")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void ejectDrive(d);
-                      }}
-                    >
-                      <EjectGlyph />
-                    </button>
-                  )}
-                </>
-              }
-              onContext={(e) => {
-                e.preventDefault();
-                openMenu({
-                  x: e.clientX,
-                  y: e.clientY,
-                  items: [
-                    { id: "open", label: t("Open"), run: () => navigate(d.path) },
-                    { id: "tab", label: t("Open in New Tab"), run: () => useWorkspace.getState().newTab(useWorkspace.getState().activePane, d.path) },
-                    { id: "s", label: "", separator: true },
-                    ...(canEject(d) ? [{ id: "eject", label: t("Eject"), run: () => void ejectDrive(d) }] : []),
-                    { id: "props", label: t("Properties"), run: () => api.properties(d.path).catch((err) => reportError(err)) },
-                  ],
-                });
-              }}
-            />
-          ))}
-          {devices.map((d) => (
-            <Row key={d.id} label={d.name} path={shellPath(d.id)} active={current === shellPath(d.id)} icon={<Smartphone {...ICON} />} />
-          ))}
-          <Row label={t("Network")} path={VIRTUAL.network} active={current === VIRTUAL.network} icon={<Network {...ICON} />} />
-          <Row
-            label={t("Recycle Bin")}
-            path={VIRTUAL.recycle}
-            active={current === VIRTUAL.recycle}
-            icon={<Trash2 {...ICON} />}
-            trailing={binCount > 0 ? <span className="sb-badge">{binCount > 999 ? "999+" : binCount}</span> : null}
-          />
-        </Section>
-        <Section id="tags" title={t("Tags")}>
-          {TAGS.map((g) => (
-            <Row
-              key={g.id}
-              label={tagName(g.id)}
-              path={tagPath(g.id)}
-              active={current === tagPath(g.id)}
-              icon={<span className="sb-tag" style={{ background: g.color }} />}
-              onContext={(e) => {
-                e.preventDefault();
-                openMenu({
-                  x: e.clientX,
-                  y: e.clientY,
-                  items: [
-                    { id: "open", label: t("Open"), run: () => navigate(tagPath(g.id)) },
-                    { id: "tab", label: t("Open in New Tab"), run: () => useWorkspace.getState().newTab(useWorkspace.getState().activePane, tagPath(g.id)) },
-                    { id: "s", label: "", separator: true },
-                    {
-                      id: "rename",
-                      label: t("Rename Tag…"),
-                      run: async () => {
-                        const name = await promptDialog({ title: t("Rename Tag"), value: tagName(g.id), confirmLabel: t("Rename") });
-                        if (name?.trim()) set({ tagNames: { ...useSettings.getState().tagNames, [g.id]: name.trim() } });
-                      },
-                    },
-                  ],
-                });
-              }}
-            />
-          ))}
-        </Section>
+        {order.map((id) => parts[id]?.() ?? own(id))}
       </div>
     </nav>
   );

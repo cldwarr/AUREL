@@ -1,14 +1,12 @@
 import { Plus, X } from "lucide-react";
-import { memo, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { basename, isVirtual, virtualLabel } from "../lib/path";
-import { useSettings } from "../state/settings";
 import { labelForPath } from "../state/system";
 import { reportError, useUi } from "../state/ui";
 import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/workspace";
-import { beginTabDrag, tabToNewWindow, useTabSlot } from "../tabDrag";
+import { beginTabDrag, tabToNewWindow, useSolo, useTabSlot } from "../tabDrag";
 
 import { t as tr } from "../i18n";
-import { Glass } from "./liquid/Glass";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -42,6 +40,22 @@ export function tabTitle(t: Tab) {
   return labelForPath(p) ?? basename(p);
 }
 
+export const TITLE_MOVE = { duration: 300, easing: "cubic-bezier(0.25, 0.8, 0.25, 1)" };
+
+/** The name glides from its place in the toolbar into its tab, shrinking to the tab's size. */
+function titleToTab(strip: HTMLElement, id: string) {
+  const name = strip.querySelector<HTMLElement>(`.tab[data-tab-id="${id}"] .tab-title > span`);
+  const from = strip.parentElement?.querySelector(".tb-title")?.getBoundingClientRect();
+  if (!name || !from || reducedMotion()) return;
+  const to = name.getBoundingClientRect();
+  const dx = from.left + 10 - to.left;
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const move = name.animate([{ transform: `translate(${dx}px, ${dy}px) scale(1.25)`, fontWeight: 700 }, { transform: "none" }], TITLE_MOVE);
+  strip.classList.add("landing");
+  const landed = () => strip.classList.remove("landing");
+  move.finished.then(landed, landed);
+}
+
 /** The row of tabs under the toolbar. With one tab it is only there when the settings ask for it, or
  *  while a tab from elsewhere is held over the pane; its element stays, the drag code looks for it. */
 export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
@@ -49,7 +63,8 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
   const active = useWorkspace((s) => s.panes[pane].active);
   const w = useWorkspace.getState;
   const openMenu = useUi((s) => s.openMenu);
-  const always = useSettings((s) => s.tabBar === "always");
+  const solo = useSolo(pane);
+  const strip = useRef<HTMLDivElement>(null);
   const dropIndex = useTabSlot((s) => (s.slot?.pane === pane ? s.slot.index : null));
   // tabs present when the strip first rendered do not animate in (app start, pane switch)
   const seen = useRef<Set<string> | null>(null);
@@ -63,6 +78,15 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
     return now - born.current.get(id)! < 320;
   };
 
+  // the title in the toolbar comes down and is the first tab; with one tab left it goes up again (Toolbar)
+  const wasSolo = useRef(solo);
+  const only = useRef(tabs[0].id);
+  useLayoutEffect(() => {
+    if (wasSolo.current && !solo) titleToTab(strip.current!, only.current);
+    wasSolo.current = solo;
+    if (tabs.length === 1) only.current = tabs[0].id;
+  }, [solo, tabs]);
+
   const menu = (e: React.MouseEvent, t: Tab) => {
     e.preventDefault();
     openMenu({
@@ -72,7 +96,7 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
         { id: "new", label: tr("New Tab"), shortcut: "Ctrl+T", run: () => w().newTab(pane, currentPath(t)) },
         { id: "dup", label: tr("Duplicate Tab"), run: () => w().duplicateTab(pane, t.id) },
         { id: "move", label: pane === "left" ? tr("Move to Right Pane") : tr("Move to Left Pane"), run: () => w().moveTabToPane(pane, t.id, pane === "left" ? "right" : "left") },
-        { id: "window", label: tr("Move to New Window"), disabled: tabs.length < 2 && !w().dual, run: () => void tabToNewWindow(pane, t).catch((e) => reportError(e, tr("Move tab"))) },
+        { id: "window", label: tr("Move to New Window"), run: () => void tabToNewWindow(pane, t).catch((e) => reportError(e, tr("Move tab"))) },
         { id: "s", label: "", separator: true },
         { id: "close", label: tr("Close Tab"), shortcut: "Ctrl+W", run: () => closeTabAnimated(pane, t.id) },
         {
@@ -88,7 +112,8 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
 
   return (
     <div
-      className={`tabstrip${tabs.length < 2 && !always && dropIndex === null ? " solo" : ""}`}
+      className={`tabstrip${solo ? " solo" : ""}`}
+      ref={strip}
       data-strip={pane}
       onDoubleClick={(e) => e.target === e.currentTarget && w().newTab(pane, currentPath(tabs.find((t) => t.id === active)!))}
     >
@@ -103,15 +128,15 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
           onContextMenu={(e) => menu(e, t)}
           onPointerDown={(e) => beginTabDrag(e, pane, t, tabTitle(t))}
           title={currentPath(t)}
-          data-glass-host=""
         >
-          {t.id === active && <Glass look="field" />}
           {tabs.length > 1 && (
             <button className="tab-close" onMouseDown={(e) => e.stopPropagation()} onClick={() => closeTabAnimated(pane, t.id)} aria-label={tr("Close tab")}>
               <X size={11} strokeWidth={2.4} />
             </button>
           )}
-          <span className="tab-title truncate">{tabTitle(t)}</span>
+          <span className="tab-title truncate">
+            <span>{tabTitle(t)}</span>
+          </span>
         </div>
       ))}
       <button className="tab-new" onClick={() => w().newTab(pane, currentPath(tabs.find((t) => t.id === active)!))} title={tr("New tab (Ctrl+T)")}>

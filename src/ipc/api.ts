@@ -75,6 +75,10 @@ export const api = {
   listSubdirs: (path: string, includeHidden: boolean) => invoke<RawEntry[]>("list_subdirs", { path, includeHidden }),
   stat: (path: string) => invoke<RawEntry>("stat", { path }),
   details: (path: string) => invoke<Details>("details", { path }),
+  /** Opens a web or mail address in the browser; the backend takes nothing else. */
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
+  /** The key combination that opens Quick open from any program; null turns it off. */
+  setGlobalKey: (combo: string | null) => invoke<void>("set_global_key", { combo }),
   resolvePath: (input: string, cwd?: string) => invoke<{ path: string; isDir: boolean }>("resolve_path", { input, cwd }),
   createFolder: (parent: string, name?: string) => invoke<string>("create_folder", { parent, name }),
   createFile: (parent: string, name: string) => invoke<string>("create_file", { parent, name }),
@@ -120,7 +124,6 @@ export const api = {
   knownFolders: () => invoke<KnownFolder[]>("known_folders"),
   drives: () => invoke<Drive[]>("drives"),
   appearance: () => invoke<SystemAppearance>("appearance"),
-  desktopWallpaper: () => invoke<string | null>("desktop_wallpaper"),
   recycle: (paths: string[]) => invoke<void>("recycle", { items: paths }),
   recycleList: () => invoke<RecycledItem[]>("recycle_list"),
   recycleRestore: (ids: string[]) => invoke<void>("recycle_restore", { ids }),
@@ -174,7 +177,6 @@ export const api = {
     invoke<boolean>("tab_ghost_show", rgba, { headers: { w: String(at.w), h: String(at.h), x: String(at.x), y: String(at.y) } }),
   tabGhostHide: () => invoke<void>("tab_ghost_hide"),
   tabDragOver: () => invoke<DragOver | null>("tab_drag_over"),
-  windowToCursor: (grab: WindowGrab) => invoke<void>("window_to_cursor", { grab }),
   appReady: (label: string) => invoke<void>("app_ready", { label }),
   previewText: (path: string, maxBytes: number) => invoke<{ text: string; truncated: boolean; binary: boolean }>("preview_text", { path, maxBytes }),
 

@@ -15,6 +15,7 @@ import { iconUrl } from "../components/FileIcon";
 import { extOf, rememberShell, shellPath, VIRTUAL } from "../lib/path";
 import type { ShellItem } from "../ipc/types";
 
+import { joinsOf } from "./ColumnView";
 import { t } from "../i18n";
 function DriveCard({ d, pane }: { d: Drive; pane: PaneId }) {
   const used = d.total ? 1 - d.free / d.total : 0;
@@ -323,7 +324,7 @@ export function RecycleBinView({ pane }: { pane: PaneId }) {
             <div
               key={it.id}
               style={{ transform: `translateY(${v.start - 26}px)` }}
-              className={`bin-row${selected.has(it.id) ? " selected" : ""}`}
+              className={`bin-row${selected.has(it.id) ? ` selected${joinsOf(v.index, (i) => !!items?.[i] && selected.has(items[i].id))}` : ""}`}
               onMouseDown={(e) => toggle(it.id, e)}
               onDoubleClick={() => restore([it.id])}
               onContextMenu={(e) => {

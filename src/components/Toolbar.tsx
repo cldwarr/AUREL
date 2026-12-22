@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Columns2, Ellipsis, History, PanelLeft, PanelRight, Plus, Search, Share, SlidersHorizontal, Tag, X } from "lucide-react";
-import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { canShare, ctx, navigate, setView, shareItems } from "../actions";
 import { api } from "../ipc/api";
 import { crumbs, isVirtual } from "../lib/path";
@@ -11,9 +11,10 @@ import { reportError, useUi, type MenuItem } from "../state/ui";
 import { currentPath, useWorkspace, type PaneId, type Tab } from "../state/workspace";
 import { hasFilters } from "../lib/searchFilters";
 import { arrangeMenu, moreMenu, tagMenu, viewMenu } from "../menus";
+import { beginTabDrag, useSolo } from "../tabDrag";
+import { TITLE_MOVE, tabTitle } from "./TabStrip";
 import { ArrangeGlyph, ColumnsGlyph, GalleryGlyph, IconsGlyph, ListGlyph } from "./icons";
-import { Glass } from "./liquid/Glass";
-import { Segmented } from "./liquid/controls";
+import { Segmented } from "./controls";
 
 import { t } from "../i18n";
 
@@ -29,6 +30,9 @@ const views: { id: ViewMode; icon: () => ReactNode; label: string; key: string }
 const viewOptions = views.map((v) => ({ value: v.id, label: <v.icon />, title: `${v.label} (${v.key})` }));
 /** The compact list is the list with lower rows: the same button stands for both. */
 const segmentOf = (view: ViewMode): ViewMode => (view === "list" ? "details" : view);
+
+/** Whether each pane showed its title last: the title of another tab is another component. */
+const wasSolo = new Map<PaneId, boolean>();
 
 function useTab(pane: PaneId) {
   return useWorkspace((s) => {
@@ -85,8 +89,7 @@ function PathField({ pane, path, onClose }: { pane: PaneId; path: string; onClos
     }
   };
   return (
-    <div className="address" data-glass-host="">
-      <Glass look="field" />
+    <div className="address">
       <input
         ref={input}
         className="address-input"
@@ -106,8 +109,27 @@ function PathField({ pane, path, onClose }: { pane: PaneId; path: string; onClos
   );
 }
 
-/** The folder's name. A press edits the path, a right click lists the folders above. */
-function Title({ pane, path }: { pane: PaneId; path: string }) {
+/** The folder's name, and the pane's tab while it has only one: dragged out it opens a window of its own, or goes
+ *  to another window. With a row of tabs the name is there instead. A press edits the path, a right click lists
+ *  the folders above. */
+function Title({ pane, tab, path }: { pane: PaneId; tab: Tab; path: string }) {
+  const solo = useSolo(pane);
+  const name = useRef<HTMLButtonElement>(null);
+  // the last tab left: its name comes up from the row of tabs
+  const was = useRef(wasSolo.get(pane) ?? solo);
+  useLayoutEffect(() => {
+    if (solo && !was.current && name.current) {
+      const strip = name.current.closest(".pane")?.querySelector(".tabstrip")?.getBoundingClientRect();
+      const to = name.current.getBoundingClientRect();
+      if (strip && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const dx = strip.left + strip.width / 2 - to.width * 0.4 - to.left;
+        const dy = strip.top + 15 - (to.top + to.height / 2);
+        name.current.animate([{ transform: `translate(${dx}px, ${dy}px) scale(0.8)` }, { transform: "none" }], TITLE_MOVE);
+      }
+    }
+    was.current = solo;
+    wasSolo.set(pane, solo);
+  }, [solo, pane]);
   const [editing, setEditing] = useState(false);
   const focusAddress = useUi((s) => s.focusAddress);
   const openMenu = useUi((s) => s.openMenu);
@@ -119,11 +141,14 @@ function Title({ pane, path }: { pane: PaneId; path: string }) {
   }, [focusAddress, pane]);
   if (editing) return <PathField pane={pane} path={path} onClose={() => setEditing(false)} />;
   const list = crumbs(path, labelForPath);
-  const hint = t("Click to type a path (Ctrl+L)");
+  const hint = t("Click to type a path (Ctrl+L), drag to open in a new window");
+  if (!solo) return <div className="tb-title" data-tauri-drag-region />;
   return (
     <div className="tb-title" data-tauri-drag-region>
       <button
+        ref={name}
         className="truncate"
+        onPointerDown={(e) => beginTabDrag(e, pane, tab, tabTitle(tab))}
         title={isVirtual(path) ? hint : `${path}\n${hint}`}
         onClick={() => setEditing(true)}
         onContextMenu={(e) => {
@@ -171,8 +196,7 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
   };
   const hint = everything ? t("Search with Everything") : t("Search");
   return (
-    <div className={`search${wide ? " wide" : ""}${query ? " has-value" : ""}`} data-glass-host="">
-      <Glass look="field" />
+    <div className={`search${wide ? " wide" : ""}${query ? " has-value" : ""}`}>
       <button className="search-open" tabIndex={wide ? -1 : 0} aria-label={hint} title={`${hint} (Ctrl+F)`} onMouseDown={(e) => e.preventDefault()} onClick={focus}>
         <Search size={17} strokeWidth={1.8} />
       </button>
@@ -241,9 +265,7 @@ function SearchField({ pane, tab }: { pane: PaneId; tab: Tab }) {
           className="search-history"
           role="listbox"
           onMouseDown={(e) => e.preventDefault()}
-          data-glass-host=""
         >
-          <Glass look="panel" />
           <div className="sh-title muted">{t("Recent searches")}</div>
           {suggestions.map((s, i) => (
             <div key={s} role="option" aria-selected={i === hi} className={`sh-item${i === hi ? " active" : ""}`} onClick={() => pick(s)} onMouseEnter={() => setHi(i)}>
@@ -312,15 +334,13 @@ export const Toolbar = memo(function Toolbar({ pane }: { pane: PaneId }) {
     <div className="toolbar" data-tauri-drag-region>
       <div className="tb-row" data-tauri-drag-region>
         {!sidebarVisible && pane === "left" && (
-          <div className="glass-group" data-glass-host="">
-            <Glass look="field" />
+          <div className="tb-group">
             <button className="tb-btn" onClick={() => set({ sidebarVisible: true })} title={t("Toggle sidebar (Ctrl+Alt+S)")}>
               <PanelLeft {...ICON} />
             </button>
           </div>
         )}
-        <div className="glass-group nav" role="toolbar" aria-label={t("Navigation")} data-glass-host="">
-          <Glass look="field" />
+        <div className="tb-group nav" role="toolbar" aria-label={t("Navigation")}>
           <button className="tb-btn" disabled={tab.index === 0} onClick={() => w().back(pane)} onContextMenu={(e) => historyMenu(e, -1)} title={t("Back (Alt+←)")}>
             <ChevronLeft size={20} strokeWidth={2} />
           </button>
@@ -329,34 +349,29 @@ export const Toolbar = memo(function Toolbar({ pane }: { pane: PaneId }) {
             <ChevronRight size={20} strokeWidth={2} />
           </button>
         </div>
-        <Title key={tab.id} pane={pane} path={path} />
-        <div className="glass-group views" data-glass-host="">
-          <Glass look="field" />
+        <Title key={tab.id} pane={pane} tab={tab} path={path} />
+        <div className="tb-group views">
           <Segmented slide label={t("View")} value={segmentOf(tab.view)} onChange={(v) => setView(v, pane)} options={viewOptions} />
         </div>
-        <div className="glass-group view-menu" data-glass-host="">
-          <Glass look="field" />
+        <div className="tb-group view-menu">
           <MenuButton className="tb-btn drop" title={t("View")} items={() => viewMenu(pane)}>
             {viewOptions.find((v) => v.value === segmentOf(tab.view))?.label}
             <ChevronDown size={12} strokeWidth={2.2} />
           </MenuButton>
         </div>
-        <div className="glass-group arrange" data-glass-host="">
-          <Glass look="field" />
+        <div className="tb-group arrange">
           <MenuButton className="tb-btn drop" title={t("Sort and arrange")} items={() => arrangeMenu(pane)}>
             <ArrangeGlyph />
             <ChevronDown size={12} strokeWidth={2.2} />
           </MenuButton>
         </div>
-        <div className="glass-group" data-glass-host="">
-          <Glass look="field" />
+        <div className="tb-group">
           <SelectionButtons pane={pane} tab={tab} />
           <MenuButton title={t("More")} items={(x, y) => moreMenu(pane, x, y)}>
             <Ellipsis size={19} strokeWidth={1.8} />
           </MenuButton>
         </div>
-        <div className="glass-group extras" data-glass-host="">
-          <Glass look="field" />
+        <div className="tb-group extras">
           <button className="tb-btn" onClick={() => w().newTab(pane, path)} title={t("New tab (Ctrl+T)")} aria-label={t("New Tab")}>
             <Plus {...ICON} size={19} />
           </button>
