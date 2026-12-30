@@ -8,6 +8,8 @@
  * tabs, the column view's folder), otherwise the folder shown in the pane.
  */
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { emit } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { dropOp, pinToSidebar, transfer } from "./actions";
 import { plural, t } from "./i18n";
@@ -98,24 +100,32 @@ export function useFileDrop() {
       highlighted = el;
       el?.classList.add("drop-target");
     };
-    const un = getCurrentWebview().onDragDropEvent((event) => {
-      const p = event.payload;
-      if (p.type === "leave") {
+    type Drag = { kind: "enter" | "over" | "leave" | "drop" | "resolve" | "refresh" | "error"; x: number; y: number; paths: string[] };
+    const handle = (p: Drag, reply?: string) => {
+      if (p.kind === "refresh") return refreshPath(p.paths[0]);
+      if (p.kind === "error") return reportError(p.paths[0], t("Extract"));
+      if (p.kind === "leave") {
         highlight(null);
         markLink(null);
         setHint(null);
         return;
       }
-      if (p.type === "enter") count = p.paths.length;
+      if (p.kind === "enter") count = p.paths.length;
       const dpr = window.devicePixelRatio;
-      const x = p.position.x / dpr;
-      const y = p.position.y / dpr;
-      const paths = p.type === "drop" || p.type === "enter" ? p.paths : (source?.paths ?? []);
+      const x = p.x / dpr;
+      const y = p.y / dpr;
+      const paths = p.paths;
       const target = dropTargetAt(x, y, paths.length ? paths : (source?.paths ?? []));
-      if (p.type === "drop") {
+      if (p.kind === "drop" || p.kind === "resolve") {
         highlight(null);
         markLink(null);
         setHint(null);
+        if (reply) {
+          // A virtual file has no stable path to pin, tag or recycle.
+          const dest = target && !target.pin && !isVirtual(target.path) ? target.path : null;
+          void emit(reply, dest).catch((e) => reportError(e, t("Extract")));
+          return;
+        }
         // items dragged out of a ZIP arrive without file paths (the shell offers them as virtual files)
         const dropped = p.paths.length ? p.paths : (source?.paths.filter((s) => archiveOf(s)) ?? []);
         if (target && dropped.length) void drop(dropped, target);
@@ -124,7 +134,11 @@ export function useFileDrop() {
       highlight(target?.el ?? null);
       markLink(target?.pin ?? null);
       const name = target ? (labelForPath(target.path) ?? (basename(target.path) || target.path)) : "";
-      const n = count || source?.paths.length || 0;
+      const n = count || source?.paths.length;
+      if (!n) {
+        setHint(target && name ? { x, y, text: name } : null);
+        return;
+      }
       setHint(
         target
           ? {
@@ -140,8 +154,14 @@ export function useFileDrop() {
             }
           : null,
       );
+    };
+    const native = getCurrentWindow().listen<[Drag, string]>("file-drag", ({ payload }) => handle(...payload));
+    // Keep Tauri's events for any WebView child with its original drop target.
+    const un = getCurrentWebview().onDragDropEvent(({ payload: p }) => {
+      handle({ kind: p.type, ...("position" in p ? p.position : { x: 0, y: 0 }), paths: "paths" in p ? p.paths : [] });
     });
     return () => {
+      void native.then((f) => f());
       void un.then((f) => f());
       highlight(null);
     };

@@ -12,6 +12,40 @@ pub fn prepare_window(window: &tauri::WebviewWindow) {
     }
     if let Ok(h) = window.hwnd() {
         aurel_win::menu::install(aurel_win::hwnd_from_raw(h.0 as isize));
+        let app = window.app_handle().clone();
+        let label = window.label().to_owned();
+        let root = h.0 as isize;
+        // Secondary windows can be created from an async command. OLE registration
+        // must run on the same STA as WebView2.
+        let _ = window.run_on_main_thread(move || {
+            use tauri::{Emitter, Listener};
+            use aurel_win::incoming;
+            aurel_win::incoming::install(aurel_win::hwnd_from_raw(root), move |drag| {
+                if drag.kind != "resolve" {
+                    let _ = app.emit_to(&label, "file-drag", (&drag, ""));
+                    return None;
+                }
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let event = format!("drop-folder-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+                let mut listener = None;
+                let path = incoming::resolve(2000, |reply| {
+                    listener = Some(app.once(event.clone(), move |e| {
+                        reply.send(serde_json::from_str(e.payload()).ok());
+                    }));
+                    let _ = app.emit_to(&label, "file-drag", (&drag, &event));
+                });
+                if let Some(id) = listener { app.unlisten(id); }
+                let dest = path?;
+                if drag.paths.is_empty() { return Some(dest); }
+                // A temporary HDROP is valid only until IDropTarget::Drop returns.
+                // Keep pumping messages for progress, cancellation and conflicts.
+                incoming::resolve(u32::MAX, |reply| {
+                    super::transfer::submit(app.clone(), &app.state::<AppState>(),
+                        aurel_transfer::OpKind::Copy, drag.paths, dest.clone(),
+                        move |ok| reply.send(ok.then_some(dest)));
+                })
+            });
+        });
     }
 }
 

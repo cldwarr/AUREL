@@ -46,6 +46,11 @@ impl Delegate for UiDelegate {
 
 #[tauri::command]
 pub fn transfer_start(app: AppHandle, state: State<'_, AppState>, op: OpKind, sources: Vec<String>, dest: String) -> JobId {
+    submit(app, &state, op, sources, dest, |_| {})
+}
+
+pub(super) fn submit(app: AppHandle, state: &AppState, op: OpKind, sources: Vec<String>, dest: String,
+    done: impl FnOnce(bool) + Send + 'static) -> JobId {
     let req = TransferRequest { op, sources: sources.into_iter().map(PathBuf::from).collect(), dest_dir: PathBuf::from(dest) };
     let pending = state.pending.clone();
     let app2 = app.clone();
@@ -58,6 +63,7 @@ pub fn transfer_start(app: AppHandle, state: State<'_, AppState>, op: OpKind, so
         },
         move |job, report| {
             let _ = app2.emit("transfer-done", serde_json::json!({ "job": job, "report": report }));
+            done(!report.cancelled && report.errors.is_empty() && report.completed > 0);
         },
     );
     id
