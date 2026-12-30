@@ -114,8 +114,15 @@ export function installKeyboard() {
     // only while the inline rename field is actually on screen (a stale state must not swallow every shortcut)
     if (u.renaming && document.querySelector(".rename-field")) return;
 
-    const key = e.key;
     const ctrl = e.ctrlKey || e.metaKey;
+    // Keep typed text and Latin layouts intact. Fall back to the physical
+    // shortcut on non-Latin layouts, as the shortcut recorder does.
+    let key = e.key;
+    if ((ctrl || e.altKey) && key.length === 1 && !/^[a-z]$/i.test(key)) {
+      if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+      else if (e.code === "Comma") key = ",";
+      else if (e.code === "Period") key = ".";
+    }
     const { pane, tab } = ctx();
     const view = tab.view;
     const cols = view === "icons" ? (gridColumns.get(tab.id) ?? 1) : 1;
@@ -129,7 +136,7 @@ export function installKeyboard() {
     if (ctrl && e.shiftKey && key.toLowerCase() === "t") return handled(), ws().reopenClosed();
     if (ctrl && key.toLowerCase() === "w") return handled(), closeTabAnimated(pane, tab.id);
     if (ctrl && key === "Tab") return handled(), ws().cycleTab(pane, e.shiftKey ? -1 : 1);
-    if (ctrl && !e.shiftKey && key.toLowerCase() === "n") return handled(), openInNewWindow();
+    if (ctrl && !e.shiftKey && !e.altKey && key.toLowerCase() === "n") return handled(), openInNewWindow();
     if (ctrl && e.shiftKey && key.toLowerCase() === "n") return handled(), void newFolder();
     if (ctrl && e.altKey && key.toLowerCase() === "n") return handled(), void newTextFile();
     if (key === "F6" || (key === "Tab" && !ctrl && ws().dual)) {
@@ -146,7 +153,7 @@ export function installKeyboard() {
     if ((e.altKey && key === "ArrowRight") || key === "BrowserForward") return handled(), ws().forward(pane);
     if ((e.altKey && key === "ArrowUp") || (ctrl && key === "ArrowUp")) return handled(), goUp(pane);
     if (key === "F5" || (ctrl && key.toLowerCase() === "r")) return handled(), refresh(pane);
-    if ((ctrl && key.toLowerCase() === "l") || (e.altKey && key.toLowerCase() === "d") || key === "F4") return handled(), ui().set({ focusAddress: Date.now() });
+    if ((ctrl && key.toLowerCase() === "l") || (e.altKey && key.toLowerCase() === "d") || (key === "F4" && !e.altKey && !ctrl)) return handled(), ui().set({ focusAddress: Date.now() });
     if ((ctrl && key.toLowerCase() === "f") || key === "F3") return handled(), ui().set({ focusSearch: Date.now() });
 
     // ----- views -----

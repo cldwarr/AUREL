@@ -64,8 +64,13 @@ export function dropTargetAt(x: number, y: number, dragged: string[] = source?.p
   const fromZip = dragged.some((d) => archiveOf(d));
   const accepts = (p: string) =>
     (!isVirtual(p) || isShellPath(p) || (p === VIRTUAL.recycle && !fromZip) || (p.startsWith("::tag:") && !fromZip)) && !inArchive(p) && !dragged.some((d) => samePath(d, p));
-  if (explicit?.dataset.dropPath && accepts(explicit.dataset.dropPath)) return { path: explicit.dataset.dropPath, pane, el: explicit };
-  if (!paneEl) return null;
+  // An invalid destination (e.g. a read-only ZIP tab) must never silently
+  // redirect a move to the active tab. Only the file area has a fallback.
+  if (explicit) {
+    const path = explicit.dataset.dropPath;
+    return path && accepts(path) ? { path, pane, el: explicit } : null;
+  }
+  if (!paneEl || !el.closest(".pane-content")) return null;
   const p = currentPath(activeTabOf(pane));
   if ((isVirtual(p) && !isShellPath(p)) || !accepts(p)) return null;
   return { path: p, pane, el: paneEl.querySelector(".pane-content") };

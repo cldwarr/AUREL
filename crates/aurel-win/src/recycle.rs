@@ -213,6 +213,26 @@ pub fn info() -> BinInfo {
 mod tests {
     use super::*;
 
+    fn test_item(i: &RecycledItem, name: &str, folder: &std::path::Path) -> bool {
+        !i.id.is_empty() && !i.is_dir && i.size == 3 && i.name == name
+            && i.original_folder.eq_ignore_ascii_case(&folder.to_string_lossy())
+    }
+
+    #[test]
+    fn cleanup_only_matches_the_current_fixture() {
+        let folder = std::path::Path::new(r"C:\Temp\fixture");
+        let name = "aurel-test-42.txt";
+        let mut item = RecycledItem {
+            id: "fixture".into(), name: name.into(), original_folder: r"C:\Other".into(),
+            deleted: 0, size: 3, is_dir: false,
+        };
+        assert!(!test_item(&item, name, folder));
+        item.original_folder = folder.display().to_string();
+        assert!(test_item(&item, name, folder));
+        item.name = "aurel-test-43.txt".into();
+        assert!(!test_item(&item, name, folder));
+    }
+
     #[test]
     #[ignore = "needs an interactive Windows desktop (shell, Recycle Bin, DWM); run locally with --include-ignored"]
     fn recycle_and_restore_roundtrip() {
@@ -224,7 +244,7 @@ mod tests {
         recycle(&[f.clone()], None).unwrap();
         assert!(!f.exists());
         let items = list().unwrap();
-        let mine = items.iter().find(|i| i.name == unique);
+        let mine = items.iter().find(|i| test_item(i, &unique, t.path()));
         let mine = mine.expect("recycled item is listed");
         assert_eq!(mine.size, 3);
         assert!(mine.original_folder.to_lowercase().contains(&t.path().file_name().unwrap().to_string_lossy().to_lowercase()));
@@ -232,15 +252,15 @@ mod tests {
         assert!(f.exists(), "restored to original location");
         // clean up: recycle again and purge
         recycle(&[f.clone()], None).unwrap();
-        // purge this run's file and leftovers of earlier (failed) runs — only our own test files
+        // Only this run's file in its own temporary directory.
         let ids: Vec<String> = list()
             .unwrap()
             .into_iter()
-            .filter(|i| i.name.starts_with("aurel-test-") && i.name.ends_with(".txt") && i.size == 3)
+            .filter(|i| test_item(i, &unique, t.path()))
             .map(|i| i.id)
             .collect();
-        assert!(!ids.is_empty());
+        assert_eq!(ids.len(), 1);
         purge(&ids, None).unwrap();
-        assert!(!list().unwrap().iter().any(|i| i.name == unique));
+        assert!(!list().unwrap().iter().any(|i| ids.contains(&i.id)));
     }
 }
