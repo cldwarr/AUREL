@@ -634,6 +634,14 @@ button.disclose:hover {
   pointer-events: none;
   font-size: var(--fs-md);
 }
+.empty-overlay.folder-empty {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 0 20px;
+}
+.folder-empty strong { color: var(--text); font-weight: 600; font-size: var(--fs-lg); }
+.folder-empty svg { color: var(--text-3); }
 .empty-state {
   flex: 1;
   display: flex;
@@ -669,9 +677,10 @@ button.disclose:hover {
   font: 600 var(--fs-md) var(--font-display);
   color: var(--text-2);
 }
+/* Keep cards stationary between row breaks, even when a new column fits. */
 .known-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  grid-template-columns: repeat(auto-fill, min(114px, 100%));
   gap: 6px;
 }
 .known-card {
@@ -681,7 +690,7 @@ button.disclose:hover {
   gap: 6px;
   padding: 12px 6px 10px;
   border-radius: var(--r-lg);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   transition: background var(--t-fast);
 }
 .known-card:hover {
@@ -689,7 +698,7 @@ button.disclose:hover {
 }
 .drive-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, min(300px, 100%));
   gap: 10px;
 }
 .drive-card {
@@ -709,6 +718,10 @@ button.disclose:hover {
 .drive-card:hover {
   background: var(--hover);
 }
+.known-card.drop-target, .drive-card.drop-target {
+  background: var(--accent-soft);
+  border-radius: var(--r-lg);
+}
 .drive-card:active {
   transform: scale(0.99);
 }
@@ -723,6 +736,7 @@ button.disclose:hover {
   flex-direction: column;
   gap: 5px;
 }
+.drive-name strong { font-size: var(--fs-lg); margin-right: 5px; font-weight: 650; }
 .drive-name {
   font-weight: 500;
 }
@@ -730,7 +744,7 @@ button.disclose:hover {
   font-size: var(--fs-xs);
 }
 .meter {
-  height: 5px;
+  height: 6px;
   border-radius: 3px;
   background: var(--separator-strong);
   overflow: hidden;
@@ -739,9 +753,10 @@ button.disclose:hover {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 78%, var(--text));
   transition: width var(--t-slow) var(--ease);
 }
+.meter.warning i { background: var(--warning); }
 .meter.critical i {
   background: var(--danger);
 }

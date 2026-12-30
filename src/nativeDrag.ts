@@ -93,14 +93,14 @@ export function useFileDrop() {
   const [hint, setHint] = useState<{ x: number; y: number; text: string } | null>(null);
   useEffect(() => {
     let highlighted: HTMLElement | null = null;
-    let count = 0;
+    let incoming: string[] = [];
     const highlight = (el: HTMLElement | null) => {
       if (el === highlighted) return;
       highlighted?.classList.remove("drop-target");
       highlighted = el;
       el?.classList.add("drop-target");
     };
-    type Drag = { kind: "enter" | "over" | "leave" | "drop" | "resolve" | "refresh" | "error"; x: number; y: number; paths: string[]; ctrl?: boolean; shift?: boolean };
+    type Drag = { kind: "enter" | "over" | "leave" | "drop" | "resolve" | "refresh" | "error"; x: number; y: number; paths: string[]; copy_only?: boolean; ctrl?: boolean; shift?: boolean };
     const handle = (p: Drag, reply?: string) => {
       if (p.kind === "refresh") return refreshPath(p.paths[0]);
       if (p.kind === "error") return reportError(p.paths[0], t("Extract"));
@@ -110,12 +110,12 @@ export function useFileDrop() {
         setHint(null);
         return;
       }
-      if (p.kind === "enter") count = p.paths.length;
+      if (p.kind === "enter") incoming = p.paths.length ? p.paths : (p.copy_only === undefined ? source?.paths ?? [] : []);
       const dpr = window.devicePixelRatio;
       const x = p.x / dpr;
       const y = p.y / dpr;
-      const paths = p.paths;
-      const target = dropTargetAt(x, y, paths.length ? paths : (source?.paths ?? []));
+      const paths = p.paths.length ? p.paths : incoming;
+      const target = dropTargetAt(x, y, paths);
       if (p.kind === "drop" || p.kind === "resolve") {
         highlight(null);
         markLink(null);
@@ -135,9 +135,12 @@ export function useFileDrop() {
       highlight(target?.el ?? null);
       markLink(target?.pin ?? null);
       const name = target ? (labelForPath(target.path) ?? (basename(target.path) || target.path)) : "";
-      const n = count || source?.paths.length;
+      const n = paths.length;
+      const copy = p.copy_only || p.ctrl || paths.some(s => archiveOf(s)) || (target && n &&
+        dropOp(paths, target.path, { ctrlKey: !!p.ctrl, shiftKey: !!p.shift }) === "copy");
+      const operation = t(copy ? "Copy to “{folder}”" : "Move to “{folder}”", { folder: name });
       if (!n) {
-        setHint(target && name ? { x, y, text: name } : null);
+        setHint(target && name ? { x, y, text: p.copy_only || p.ctrl ? operation : name } : null);
         return;
       }
       setHint(
@@ -151,7 +154,7 @@ export function useFileDrop() {
                   ? t("Tag {items}: {name}", { items: plural(n, "item"), name: tagName(target.path.slice(6)) })
                   : target.path === VIRTUAL.recycle
                   ? t("Move {items} to the Recycle Bin", { items: plural(n, "item") })
-                  : t("{items} → “{folder}”", { items: plural(n, "item"), folder: name }),
+                  : operation,
             }
           : null,
       );

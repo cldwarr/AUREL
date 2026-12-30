@@ -1,8 +1,8 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Columns2, Ellipsis, History, PanelLeft, PanelRight, Plus, Search, Share, SlidersHorizontal, Tag, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Columns2, Pencil, Ellipsis, History, PanelLeft, PanelRight, Plus, Search, Share, SlidersHorizontal, Tag, X } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { canShare, ctx, navigate, setView, shareItems } from "../actions";
 import { api } from "../ipc/api";
-import { crumbs, isVirtual } from "../lib/path";
+import { crumbs, isVirtual, VIRTUAL } from "../lib/path";
 import { everythingReady, useSearch } from "../state/search";
 import { useTabSelection } from "../state/selection";
 import { useSettings, type ViewMode } from "../state/settings";
@@ -114,6 +114,7 @@ function PathField({ pane, path, onClose }: { pane: PaneId; path: string; onClos
  *  the folders above. */
 function Title({ pane, tab, path }: { pane: PaneId; tab: Tab; path: string }) {
   const solo = useSolo(pane);
+  const address = useSettings(s => s.topAddress);
   const name = useRef<HTMLButtonElement>(null);
   // the last tab left: its name comes up from the row of tabs
   const was = useRef(wasSolo.get(pane) ?? solo);
@@ -141,14 +142,14 @@ function Title({ pane, tab, path }: { pane: PaneId; tab: Tab; path: string }) {
   }, [focusAddress, pane]);
   if (editing) return <PathField pane={pane} path={path} onClose={() => setEditing(false)} />;
   const list = crumbs(path, labelForPath);
-  const hint = t("Click to type a path (Ctrl+L), drag to open in a new window");
-  if (!solo) return <div className="tb-title" data-tauri-drag-region />;
+  const hint = solo ? t("Click to type a path (Ctrl+L), drag to open in a new window") : t("Folder path") + " (Ctrl+L)";
+  if (!solo && !address) return <div className="tb-title" data-tauri-drag-region />;
   return (
-    <div className="tb-title" data-tauri-drag-region>
+    <div className={address ? "tb-title top-path" : "tb-title"} data-tauri-drag-region>
       <button
         ref={name}
         className="truncate"
-        onPointerDown={(e) => beginTabDrag(e, pane, tab, tabTitle(tab))}
+        onPointerDown={solo ? (e) => beginTabDrag(e, pane, tab, tabTitle(tab)) : undefined}
         title={isVirtual(path) ? hint : `${path}\n${hint}`}
         onClick={() => setEditing(true)}
         onContextMenu={(e) => {
@@ -157,7 +158,8 @@ function Title({ pane, tab, path }: { pane: PaneId; tab: Tab; path: string }) {
           openMenu({ x: r.left, y: r.bottom + 6, items: [...list].reverse().map((c, i) => ({ id: c.path, label: c.label, checked: i === 0, run: () => i > 0 && navigate(c.path, pane) })) });
         }}
       >
-        {list[list.length - 1]?.label ?? path}
+        <span className="truncate">{address && !isVirtual(path) ? path : list.at(-1)?.label ?? path}</span>
+        <Pencil className="path-pencil" size={12} aria-hidden />
       </button>
     </div>
   );
@@ -312,6 +314,8 @@ function SelectionButtons({ pane, tab }: { pane: PaneId; tab: Tab }) {
 export const Toolbar = memo(function Toolbar({ pane }: { pane: PaneId }) {
   const tab = useTab(pane);
   const path = currentPath(tab);
+  const solo = useSolo(pane);
+  const places = !tab.query.trim() && !hasFilters(tab.filters) && [VIRTUAL.thisPC, VIRTUAL.network, VIRTUAL.recycle].some(p => p === path);
   const showPreview = useSettings((s) => s.showPreview);
   const sidebarVisible = useSettings((s) => s.sidebarVisible);
   const set = useSettings((s) => s.set);
@@ -350,34 +354,38 @@ export const Toolbar = memo(function Toolbar({ pane }: { pane: PaneId }) {
           </button>
         </div>
         <Title key={tab.id} pane={pane} tab={tab} path={path} />
-        <div className="tb-group views">
-          <Segmented slide label={t("View")} value={segmentOf(tab.view)} onChange={(v) => setView(v, pane)} options={viewOptions} />
-        </div>
-        <div className="tb-group view-menu">
-          <MenuButton className="tb-btn drop" title={t("View")} items={() => viewMenu(pane)}>
-            {viewOptions.find((v) => v.value === segmentOf(tab.view))?.label}
-            <ChevronDown size={12} strokeWidth={2.2} />
-          </MenuButton>
-        </div>
-        <div className="tb-group arrange">
-          <MenuButton className="tb-btn drop" title={t("Sort and arrange")} items={() => arrangeMenu(pane)}>
-            <ArrangeGlyph />
-            <ChevronDown size={12} strokeWidth={2.2} />
-          </MenuButton>
-        </div>
+        {!places && (
+          <>
+            <div className="tb-group views">
+              <Segmented slide label={t("View")} value={segmentOf(tab.view)} onChange={(v) => setView(v, pane)} options={viewOptions} />
+            </div>
+            <div className="tb-group view-menu">
+              <MenuButton className="tb-btn drop" title={t("View")} items={() => viewMenu(pane)}>
+                {viewOptions.find((v) => v.value === segmentOf(tab.view))?.label}
+                <ChevronDown size={12} strokeWidth={2.2} />
+              </MenuButton>
+            </div>
+            <div className="tb-group arrange">
+              <MenuButton className="tb-btn drop" title={t("Sort and arrange")} items={() => arrangeMenu(pane)}>
+                <ArrangeGlyph />
+                <ChevronDown size={12} strokeWidth={2.2} />
+              </MenuButton>
+            </div>
+          </>
+        )}
         <div className="tb-group">
-          <SelectionButtons pane={pane} tab={tab} />
+          {!places && <SelectionButtons pane={pane} tab={tab} />}
           <MenuButton title={t("More")} items={(x, y) => moreMenu(pane, x, y)}>
             <Ellipsis size={19} strokeWidth={1.8} />
           </MenuButton>
         </div>
         <div className="tb-group extras">
-          <button className="tb-btn" onClick={() => w().newTab(pane, path)} title={t("New tab (Ctrl+T)")} aria-label={t("New Tab")}>
+          {solo && <button className="tb-btn" onClick={() => w().newTab(pane, path)} title={t("New tab (Ctrl+T)")} aria-label={t("New Tab")}>
             <Plus {...ICON} size={19} />
-          </button>
-          <button className={`tb-btn${showPreview ? " on" : ""}`} aria-pressed={showPreview} onClick={() => set({ showPreview: !showPreview })} title={t("Preview pane (Alt+P)")}>
-            <PanelRight {...ICON} />
-          </button>
+          </button>}
+          {!places && <button className={`tb-btn${showPreview ? " on" : ""}`} aria-pressed={showPreview} onClick={() => set({ showPreview: !showPreview })} title={t("Preview pane (Alt+P)")}>
+            <PanelRight {...ICON} className="preview-glyph" />
+          </button>}
           <button className={`tb-btn${dual ? " on" : ""}`} aria-pressed={dual} onClick={() => w().toggleDual()} title={t("Dual pane (Ctrl+Shift+D)")}>
             <Columns2 {...ICON} />
           </button>

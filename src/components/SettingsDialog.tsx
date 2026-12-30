@@ -1,5 +1,6 @@
-import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowDownToLine, Files, Keyboard, LayoutGrid, Monitor, Navigation, Palette as Paint, Search, X } from "lucide-react";
+import { FolderIcon } from "./FileIcon";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { checkForUpdates, installUpdate, useUpdates } from "../updater";
 import { api } from "../ipc/api";
 import { formatSize } from "../lib/format";
@@ -47,7 +48,7 @@ function EverythingSection() {
         : tr("Connected to Everything {version}.", { version: status.version }) +
           (status.folderSizes ? tr(" Folder sizes are indexed.") : tr(" To see folder sizes, enable Everything → Options → Indexes → “Index folder size”."));
   return (
-    <section>
+    <section data-category="search">
       <h3>{tr("Search")}</h3>
       <Toggle
         checked={s.useEverything}
@@ -156,7 +157,7 @@ function WindowsSection() {
     }
   };
   return (
-    <section>
+    <section data-category="windows">
       <h3>{tr("Windows")}</h3>
       <Toggle
         checked={!!isDefault}
@@ -190,7 +191,7 @@ function UpdatesSection() {
                 ? tr("Couldn't check for updates: {error}", { error: u.error ?? "" })
                 : tr("Updates come from the releases on GitHub.");
   return (
-    <section>
+    <section data-category="updates">
       <h3>{tr("Updates")}</h3>
       <div className="set-row">
         <div className="grow">
@@ -246,31 +247,92 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
 
 const setQuickOpenKey = (quickOpenKey: string) => useSettings.getState().set({ quickOpenKey });
 
+const categories = [
+  ["appearance", "Appearance", Paint], ["files", "Files", Files], ["views", "Views", LayoutGrid],
+  ["navigation", "Navigation", Navigation], ["keys", "Keyboard shortcuts", Keyboard],
+  ["search", "Search", Search], ["windows", "Windows", Monitor], ["updates", "Updates", ArrowDownToLine],
+] as const;
+
 export function SettingsDialog() {
+  const [page, setPage] = useState("appearance");
+  const [query, setQuery] = useState("");
+  const body = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const term = query.trim().toLocaleLowerCase();
   const open = useUi((s) => s.settingsOpen);
   const setUi = useUi((s) => s.set);
   const s = useSettings();
   const appearance = useSystem((st) => st.appearance);
   const version = useUpdates((u) => u.current);
+  useLayoutEffect(() => {
+    const panel = body.current;
+    if (!panel) return;
+    // Search the actual localized values, including conditional options and hints.
+    const filter = () => {
+      let matches = 0;
+      for (const section of panel.querySelectorAll("section")) {
+        const heading = section.querySelector("h3")!.textContent!.toLocaleLowerCase();
+        const all = !term || heading.includes(term);
+        let hit = false;
+        for (const row of section.querySelectorAll<HTMLElement>(".set-row")) {
+          row.hidden = !all && !row.textContent?.toLocaleLowerCase().includes(term);
+          if (!row.hidden) hit = true;
+        }
+        section.hidden = term ? !hit : section.dataset.category !== page;
+        if (!section.hidden) matches++;
+      }
+      panel.classList.toggle("no-results", !matches);
+    };
+    filter();
+    panel.scrollTop = 0;
+    const observer = new MutationObserver(filter);
+    observer.observe(panel, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [term, page, open]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setUi({ settingsOpen: false });
+    const previous = document.activeElement;
+    search.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || useUi.getState().menu) return;
+      if (search.current?.value) setQuery("");
+      else setUi({ settingsOpen: false });
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); if (previous instanceof HTMLElement) previous.focus(); };
   }, [open, setUi]);
   if (!open) return null;
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && setUi({ settingsOpen: false })}>
-      <div className="dialog settings" role="dialog" aria-label={tr("Settings")}>
+      <div className="dialog settings" role="dialog" aria-modal aria-label={tr("Settings")}>
         <div className="settings-head">
           <h2>{tr("Settings")}</h2>
-          <button className="icon-btn" onClick={() => setUi({ settingsOpen: false })}>
+          <label className="settings-search">
+            <Search size={15} />
+            <input ref={search} type="search" value={query} onChange={e => setQuery(e.target.value)}
+              placeholder={tr("Search settings")} aria-label={tr("Search settings")} />
+          </label>
+          <button className="icon-btn" aria-label={tr("Close")} onClick={() => setUi({ settingsOpen: false })}>
             <X size={15} />
           </button>
         </div>
-        <div className="settings-body">
-          <section>
+        <div className="settings-layout">
+          <nav className="settings-nav" aria-label={tr("Settings")}>
+            {categories.map(([id, title, Icon]) => (
+              <button key={id} aria-current={!term && page === id ? "page" : undefined}
+                onClick={() => { setQuery(""); setPage(id); }}>
+                <Icon size={16} strokeWidth={1.7} />{tr(title)}
+              </button>
+            ))}
+          </nav>
+          <div className="settings-body" ref={body}>
+          <div className="settings-none muted" role="status">{tr("No settings found")}</div>
+          <section data-category="appearance">
             <h3>{tr("Appearance")}</h3>
+            <div className="appearance-sample" hidden={!!term} aria-hidden>
+              <span><FolderIcon size={24} glyph="documents" />{tr("Documents")}</span>
+              <span><FolderIcon size={24} glyph="downloads" />{tr("Downloads")}</span>
+            </div>
             <div className="set-row">
               <div className="grow">{tr("Language")}</div>
               <Segmented
@@ -390,7 +452,7 @@ export function SettingsDialog() {
               />
             </div>
           </section>
-          <section>
+          <section data-category="files">
             <h3>{tr("Files")}</h3>
             <Toggle checked={s.showHidden} onChange={(v) => s.set({ showHidden: v })} label={tr("Show hidden items")} />
             <Toggle
@@ -409,7 +471,7 @@ export function SettingsDialog() {
               hint={tr("Moving to the Recycle Bin never asks; it can be undone.")}
             />
           </section>
-          <section>
+          <section data-category="views">
             <h3>{tr("Views")}</h3>
             <div className="set-row">
               <div className="grow">{tr("Default view for new tabs")}</div>
@@ -427,7 +489,6 @@ export function SettingsDialog() {
                 ]}
               />
             </div>
-            <Toggle checked={s.tabBar === "always"} onChange={(v) => s.set({ tabBar: v ? "always" : "auto" })} label={tr("Always show the tab bar")} hint={tr("Off: it appears with the second tab.")} />
             <div className="set-row">
               <div className="grow">{tr("Icon size")}</div>
               <Range label={tr("Icon size")} min={ICON_MIN} max={ICON_MAX} step={8} value={s.iconSize} onChange={(v) => s.set({ iconSize: v })} />
@@ -435,29 +496,37 @@ export function SettingsDialog() {
                 {s.iconSize}{tr("px")}
               </span>
             </div>
-            <Toggle checked={s.restoreSession} onChange={(v) => s.set({ restoreSession: v })} label={tr("Restore tabs on startup")} />
             <ThumbCacheRow />
           </section>
-          <section>
-            <h3>{tr("Quick open")}</h3>
+          <section data-category="navigation">
+            <h3>{tr("Navigation")}</h3>
+            <Toggle checked={s.topAddress} onChange={v => s.set({ topAddress: v })} label={tr("Show full path in toolbar")} />
+            <Toggle checked={s.tabBar === "always"} onChange={(v) => s.set({ tabBar: v ? "always" : "auto" })} label={tr("Always show the tab bar")} hint={tr("Off: it appears with the second tab.")} />
+            <Toggle checked={s.restoreSession} onChange={(v) => s.set({ restoreSession: v })} label={tr("Restore tabs on startup")} />
+          </section>
+          <section data-category="keys">
+            <h3>{tr("Keyboard shortcuts")}</h3>
             <div className="set-row">
               <div className="grow">
-                <div>{tr("Keys")}</div>
+                <div>{tr("Quick open")}</div>
                 <div className="muted small">{tr("One field for folders, files and commands. Click the keys and press others.")}</div>
               </div>
               <KeyField label={tr("Quick open")} value={s.quickOpenKey} standard={QUICK_OPEN_KEY} onChange={setQuickOpenKey} />
             </div>
             <Toggle checked={s.quickOpenGlobal} onChange={(v) => s.set({ quickOpenGlobal: v })} label={tr("Works in other programs too")} hint={tr("While AUREL is running, these keys bring it to the front. Other programs no longer get them.")} />
+            {[[tr("Folder path"), "Ctrl+L"], [tr("New Tab"), "Ctrl+T"], [tr("Preview pane"), "Alt+P"], [tr("Dual pane"), "Ctrl+Shift+D"]].map(([label, keys]) =>
+              <div className="set-row" key={keys}><span className="grow">{label}</span><kbd>{keys}</kbd></div>)}
           </section>
           <EverythingSection />
           <WindowsSection />
           <UpdatesSection />
-          <div className="settings-foot">
+          </div>
+        </div>
+        <div className="settings-foot">
             <button className="btn" onClick={() => s.reset()}>
               {tr("Restore Defaults")}
             </button>
             <span className="muted small">AUREL {version}</span>
-          </div>
         </div>
       </div>
     </div>

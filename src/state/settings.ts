@@ -49,6 +49,7 @@ export interface Settings {
   previewWidth: number;
   sidebarWidth: number;
   sidebarVisible: boolean;
+  topAddress: boolean;
   columns: ColumnConfig[];
   /** Favorites = known folders (ids) + pinned paths, in display order. */
   favorites: SidebarLink[];
@@ -111,6 +112,7 @@ const defaults: Settings = {
   previewWidth: 300,
   sidebarWidth: 220,
   sidebarVisible: true,
+  topAddress: false,
   columns: [
     { id: "name", width: 340, visible: true },
     { id: "size", width: 96, visible: true },

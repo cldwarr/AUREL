@@ -332,7 +332,20 @@ export function Pane({ pane }: { pane: PaneId }) {
       content = (
         <div className="empty-wrap">
           {content}
-          <div className="empty-overlay muted">{tab.query ? t("No items match “{query}”", { query: tab.query }) : filtered ? t("Nothing matches these filters") : total > 0 ? t("All items are hidden") : path === VIRTUAL.recent ? t("Files and folders you open appear here") : list ? t("No items have this tag") : t("This folder is empty")}</div>
+          {!tab.query && !filtered && !total && !list ? (
+            <div className="empty-overlay muted folder-empty">
+              <FolderOpen size={36} strokeWidth={1.3} />
+              <strong>{t("This folder is empty")}</strong>
+              {!inArchive(path) && !shell && <span>{t("Drop files here or press Ctrl+Shift+N to create a folder.")}</span>}
+            </div>
+          ) : (
+            <div className="empty-overlay muted">
+              {tab.query ? t("No items match “{query}”", { query: tab.query })
+                : filtered ? t("Nothing matches these filters")
+                : total > 0 ? t("All items are hidden")
+                : path === VIRTUAL.recent ? t("Files and folders you open appear here") : t("No items have this tag")}
+            </div>
+          )}
         </div>
       );
     }

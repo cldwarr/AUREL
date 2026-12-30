@@ -355,7 +355,7 @@ export function DetailsView({ pane, tab, dir, items, compact, active, searching,
           })}
           {marquee.rect && <div className="marquee" style={{ left: marquee.rect.x, top: marquee.rect.y, width: marquee.rect.w, height: marquee.rect.h }} />}
         </div>
-        <Stripes from={items.length} top={HEADER_H + virt.getTotalSize()} height={rowH} space={viewHeight} width={totalWidth} />
+        {items.length > 0 && <Stripes from={items.length} top={HEADER_H + virt.getTotalSize()} height={rowH} space={viewHeight} width={totalWidth} />}
       </div>
     </div>
   );

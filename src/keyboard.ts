@@ -78,6 +78,32 @@ function isTextInput(el: EventTarget | null) {
 export function installKeyboard() {
   window.addEventListener("keydown", (e) => {
     const u = ui();
+    const modal = document.querySelector<HTMLElement>(".modal-scrim [role=dialog]") ??
+      document.querySelector<HTMLElement>(".scrim [role=dialog]");
+    if (modal) {
+      if (e.key === "Tab" && !u.menu) {
+        const controls = Array.from(modal.querySelectorAll<HTMLElement>(
+          'button, input, select, textarea, a[href], [tabindex]'
+        )).filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if (!modal.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+      }
+      return;
+    }
+    if (e.key === "F6" && !ws().dual) {
+      e.preventDefault();
+      const sidebar = document.querySelector<HTMLElement>(".sidebar");
+      const next = sidebar && !sidebar.contains(e.target as Node)
+        ? sidebar.querySelector<HTMLElement>('.sb-row[aria-current]:not([inert] *)') ?? sidebar.querySelector<HTMLElement>(".sb-top .sb-row")
+        : document.querySelector<HTMLElement>(".pane.active .toolbar button:not(:disabled)");
+      next?.focus();
+      return;
+    }
+    if (e.defaultPrevented || (e.target instanceof Element && e.target.closest("button, .sidebar") &&
+        ["Enter", " ", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key))) return;
     if (u.confirm || u.prompt || u.settingsOpen || u.menu || u.paletteOpen || u.batchRename || u.duplicates) return;
     // quick open works from the address bar and the search field too; by key position, so in any layout
     if (comboOf(e) === useSettings.getState().quickOpenKey) {

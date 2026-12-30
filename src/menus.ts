@@ -257,16 +257,16 @@ export function moreMenu(pane: PaneId, x: number, y: number): MenuItem[] {
   if (selected.length) return itemMenu(pane, selected[0], selected, x, y);
   const s = useSettings.getState();
   const folder = new Map(backgroundMenu(pane, x, y).map((i) => [i.id, i]));
-  const some = (...ids: string[]) => ids.flatMap((id) => folder.get(id) ?? []);
+  const some = (...ids: string[]) => ids.flatMap((id) => folder.get(id) ?? []).filter(i => !i.disabled);
+  const create = some("nf", "nt", "paste");
+  const location = some("path", "pin", "explorer", "props");
   return [
-    ...some("nf", "nt", "paste"),
-    sep("m1"),
+    ...(create.length ? [...create, sep("m1")] : []),
     { id: "tab", label: t("New Tab"), shortcut: "Ctrl+T", run: () => ws().newTab(pane, path) },
     ...some("win"),
     { id: "up", label: t("Up one level"), shortcut: "Alt+↑", disabled: isVirtual(path), run: () => goUp(pane) },
     { id: "refresh", label: t("Refresh"), shortcut: "F5", run: () => refresh(pane) },
-    sep("m2"),
-    ...some("path", "pin", "explorer", "props"),
+    ...(location.length ? [sep("m2"), ...location] : []),
     sep("m3"),
     { id: "preview", label: t("Preview pane"), shortcut: "Alt+P", checked: s.showPreview, run: () => s.set({ showPreview: !s.showPreview }) },
     { id: "dual", label: t("Dual pane"), shortcut: "Ctrl+Shift+D", checked: ws().dual, run: () => ws().toggleDual() },

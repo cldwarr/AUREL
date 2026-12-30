@@ -234,7 +234,7 @@ export default function App() {
   return (
     <div className="app">
       {dropHint && (
-        <div className="drop-hint" style={{ left: dropHint.x + 16, top: dropHint.y + 20 }}>
+        <div className="drop-hint" style={{ left: Math.max(4, Math.min(dropHint.x + 16, window.innerWidth - 324)), top: dropHint.y > window.innerHeight - 60 ? dropHint.y - 36 : dropHint.y + 20 }}>
           {dropHint.text}
         </div>
       )}

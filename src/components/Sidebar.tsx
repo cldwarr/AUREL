@@ -1,5 +1,5 @@
 import {
-  Box, Camera, ChevronRight, CircleArrowDown, Clock, Cloud, Command, Contact, Disc3, File, Film, Folder, Gamepad2, HardDrive, House, Image, Link, Monitor, Music, Network, PanelLeft, Plus, Search, Server, Settings2, Smartphone, SquareArrowOutUpRight, Star, PanelBottom, Trash2, Usb, type LucideIcon,
+  Box, Camera, ChevronRight, CircleArrowDown, Clock, Cloud, SquareTerminal, Contact, Disc3, File, Film, Folder, Gamepad2, HardDrive, House, Image, Link, Monitor, Music, Network, PanelLeft, Plus, Search, Server, Settings2, Smartphone, SquareArrowOutUpRight, Star, PanelBottom, Trash2, Usb, type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { canEject, ejectDrive, navigate, newSidebarSection, openInNewWindow, pinnedLink, pinToSidebar, unpin } from "../actions";
@@ -41,6 +41,23 @@ interface RowProps {
   drop?: "" | "before" | "after";
 }
 
+function sidebarKey(e: React.KeyboardEvent<HTMLDivElement>) {
+  if (e.target !== e.currentTarget || e.ctrlKey || e.altKey || e.metaKey) return;
+  const row = e.currentTarget;
+  const expanded = row.getAttribute("aria-expanded");
+  if (e.key === "Enter" || e.key === " " ||
+    (e.key === "ArrowRight" && expanded === "false") || (e.key === "ArrowLeft" && expanded === "true")) {
+    row.click();
+  } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
+    const rows = Array.from(row.closest(".sidebar")!.querySelectorAll<HTMLElement>(".sb-title, .sb-row"))
+      .filter(el => !el.closest("[inert]"));
+    const next = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : rows.indexOf(row) + (e.key === "ArrowUp" ? -1 : 1);
+    rows[next]?.focus();
+  } else return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+
 function Row({ label, icon, path, active, trailing, onContext, link, drop }: RowProps) {
   const file = link?.file;
   const acceptsFiles = !file && (!isVirtual(path) || path === VIRTUAL.recycle || path.startsWith("::tag:") || isShellPath(path));
@@ -61,6 +78,9 @@ function Row({ label, icon, path, active, trailing, onContext, link, drop }: Row
       onContextMenu={onContext}
       title={isVirtual(path) ? label : path}
       role="link"
+      tabIndex={0}
+      aria-current={active ? "page" : undefined}
+      onKeyDown={sidebarKey}
     >
       <span className="sb-icon">{icon}</span>
       <span className="sb-label truncate">{label}</span>
@@ -79,6 +99,7 @@ function Section({ id, title, children, onAdd, menu, links, plain }: { id: strin
   return (
     <div className={`sb-section${plain ? " plain" : ""}`} data-section={id} data-links={links ? id : undefined}>
       <div
+        role="button" tabIndex={0} aria-expanded={!collapsed} onKeyDown={sidebarKey}
         className={`sb-title${target ? " drop-into" : ""}`}
         onClick={() => set({ collapsed: { ...useSettings.getState().collapsed, [id]: !collapsed } })}
         onPointerDown={(e) => beginSectionDrag(e, id)}
@@ -96,7 +117,7 @@ function Section({ id, title, children, onAdd, menu, links, plain }: { id: strin
         )}
         <ChevronRight size={12} className={`sb-chevron${collapsed ? "" : " open"}`} />
       </div>
-      <div className={`sb-items${collapsed ? " collapsed" : ""}`}>{children}</div>
+      <div className={`sb-items${collapsed ? " collapsed" : ""}`} inert={collapsed}><div className="sb-content">{children}</div></div>
     </div>
   );
 }
@@ -252,8 +273,8 @@ export function Sidebar() {
             icon={<DriveIcon kind={d.kind} />}
             trailing={
               <>
-                {d.ready && d.total > 0 && !canEject(d) && (
-                  <span className="sb-meter" title={t("{free} free of {total}", { free: formatSize(d.free), total: formatSize(d.total) })}>
+                {d.ready && d.total > 0 && (
+                  <span className={`sb-meter${d.free / d.total <= 0.1 ? " critical" : d.free / d.total <= 0.2 ? " warning" : ""}`} title={t("{free} free of {total}", { free: formatSize(d.free), total: formatSize(d.total) })}>
                     <i style={{ width: `${Math.round((1 - d.free / d.total) * 100)}%` }} />
                   </span>
                 )}
@@ -350,7 +371,7 @@ export function Sidebar() {
     <nav className="sidebar" aria-label={t("Sidebar")}>
       <div className="sb-drag" data-tauri-drag-region>
         <button className="sb-tool" onClick={() => useUi.getState().set({ paletteOpen: true })} title={`${t("Quick open")} (${comboLabel(quickOpenKey)})`}>
-          <Command size={16} strokeWidth={1.7} />
+          <SquareTerminal size={17} strokeWidth={1.7} />
         </button>
         <button className="sb-tool" onClick={() => useUi.getState().set({ settingsOpen: true })} title={t("Settings (Ctrl+,)")}>
           <Settings2 size={17} strokeWidth={1.7} />

@@ -25,6 +25,7 @@ pub struct Drag {
     pub x: i32,
     pub y: i32,
     pub paths: Vec<String>,
+    pub copy_only: bool,
     pub ctrl: bool,
     pub shift: bool,
 }
@@ -237,6 +238,7 @@ impl Target {
             kind,
             x: p.x,
             y: p.y,
+            copy_only: self.copy_only.get(),
             ctrl: keys.contains(MK_CONTROL),
             shift: keys.contains(MK_SHIFT),
             paths,
@@ -249,7 +251,7 @@ impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(
         &self,
         obj: Ref<'_, IDataObject>,
-        _: MODIFIERKEYS_FLAGS,
+        keys: MODIFIERKEYS_FLAGS,
         pt: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> Result<()> {
@@ -271,16 +273,21 @@ impl IDropTarget_Impl for Target_Impl {
         }
         self.copy_only.set(allowed.0 & DROPEFFECT_MOVE.0 == 0);
         self.active.set(true);
-        self.emit("enter", pt, vec![]);
+        let local = crate::dragdrop::local_drag();
+        let temp = std::env::temp_dir();
+        if local.iter().any(|p| is_within(p.as_ref(), &temp)) {
+            self.copy_only.set(true);
+        }
+        self.emit_keys("enter", pt, local, keys);
         unsafe {
             *effect = DROPEFFECT_COPY;
         }
         Ok(())
     }
 
-    fn DragOver(&self, _: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+    fn DragOver(&self, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         if self.active.get() {
-            self.emit("over", pt, vec![]);
+            self.emit_keys("over", pt, vec![], keys);
         }
         unsafe {
             *effect = if self.active.get() {

@@ -24,6 +24,7 @@ function DriveCard({ d, pane }: { d: Drive; pane: PaneId }) {
   return (
     <button
       className="drive-card"
+      data-drop-path={d.ready ? d.path : undefined}
       onDoubleClick={() => navigate(d.path, pane)}
       onClick={(e) => e.detail === 1 && navigate(d.path, pane)}
       onContextMenu={(e) => {
@@ -44,15 +45,15 @@ function DriveCard({ d, pane }: { d: Drive; pane: PaneId }) {
       <Icon size={30} strokeWidth={1.4} className="drive-icon" />
       <div className="drive-meta">
         <div className="drive-name truncate">
-          {label} ({d.letter}:)
+          <strong>{d.letter}:</strong> {label}
         </div>
         {d.ready ? (
           <>
-            <div className={`meter${used > 0.9 ? " critical" : ""}`}>
+            <div className={`meter${used >= 0.9 ? " critical" : used >= 0.8 ? " warning" : ""}`}>
               <i style={{ width: `${used * 100}%` }} />
             </div>
             <div className="muted tnum drive-free">
-              {t("{free} free of {total}", { free: formatSize(d.free), total: formatSize(d.total) })} · {d.fileSystem}
+              {t("{free} free of {total}", { free: formatSize(d.free), total: formatSize(d.total) })}
             </div>
           </>
         ) : (
@@ -69,7 +70,7 @@ function ShellCard({ item, pane, icon }: { item: ShellItem; pane: PaneId; icon: 
   const path = /^\\\\[^\\]+$/.test(item.id) ? item.id : shellPath(item.id);
   const Icon = icon === "device" ? Smartphone : Monitor;
   return (
-    <button className="drive-card" onClick={() => navigate(path, pane)} title={item.id}>
+    <button className="drive-card" data-drop-path={icon === "device" ? path : undefined} onClick={() => navigate(path, pane)} title={item.id}>
       <Icon size={30} strokeWidth={1.4} className="drive-icon" />
       <div className="drive-meta">
         <div className="drive-name truncate">{item.name}</div>
@@ -90,8 +91,8 @@ export function ThisPCView({ pane }: { pane: PaneId }) {
       <h2 className="places-title">{t("Folders")}</h2>
       <div className="known-grid">
         {folders.map((k) => (
-          <button key={k} className="known-card" onClick={() => navigate(known[k]!, pane)}>
-            <FolderIcon size={44} glyph={k as FolderGlyph} />
+          <button key={k} className="known-card" data-drop-path={known[k]} onClick={() => navigate(known[k]!, pane)}>
+            <FolderIcon size={52} glyph={k as FolderGlyph} />
             <span>{knownLabel(k)}</span>
           </button>
         ))}

@@ -45,6 +45,16 @@ pub fn data_object(paths: &[PathBuf]) -> FsResult<IDataObject> {
     }
 }
 
+// AUREL windows share the UI thread. Only expose names already known here:
+// asking an external archive for CF_HDROP during DragEnter can extract it early.
+thread_local! {
+    static LOCAL_DRAG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn local_drag() -> Vec<String> {
+    LOCAL_DRAG.with_borrow(Clone::clone)
+}
+
 /// Starts a drag of `paths`. Blocks (pumping messages) until the drop or cancel.
 pub fn drag_out(hwnd: HWND, paths: &[PathBuf]) -> FsResult<DragOutcome> {
     if paths.is_empty() {
@@ -65,8 +75,11 @@ pub fn drag_out(hwnd: HWND, paths: &[PathBuf]) -> FsResult<DragOutcome> {
         } else {
             DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK
         };
-        let effect: DROPEFFECT = SHDoDragDrop(Some(hwnd), &data, None, allowed)
-            .map_err(|e| FsError::new(ErrorKind::Shell, e.message()))?;
+        let names = paths.iter().map(|p| aurel_fs::path::display_string(p)).collect();
+        let previous = LOCAL_DRAG.replace(names);
+        let result = SHDoDragDrop(Some(hwnd), &data, None, allowed);
+        LOCAL_DRAG.replace(previous);
+        let effect: DROPEFFECT = result.map_err(|e| FsError::new(ErrorKind::Shell, e.message()))?;
         Ok(if effect.0 & DROPEFFECT_MOVE.0 != 0 {
             DragOutcome::Move
         } else if effect.0 & DROPEFFECT_COPY.0 != 0 {

@@ -103,7 +103,11 @@ export const useUi = create<UiStore>((set) => ({
   closeMenu: () => set({ menu: null }),
   toast: (message, tone = "info", action) => {
     const id = ++toastSeq;
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, message, tone, action }] }));
+    set((s) => ({
+      toasts: [...s.toasts.filter((item, index) => item.tone === "error" || index >= s.toasts.length - 3),
+        { id, message, tone, action }],
+    }));
+    if (tone === "error") return;
     window.setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), action ? 7000 : 4200);
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
@@ -124,7 +128,8 @@ export function promptDialog(opts: Omit<PromptState, "resolve">): Promise<string
 export function reportError(e: unknown, context?: string, elevate?: () => Promise<unknown>) {
   const err = e as FsError;
   if (err?.kind === "Cancelled") return;
-  const msg = trError(err?.message ?? String(e));
+  const detail = trError(err?.message ?? String(e));
+  const msg = err?.path && !detail.includes(err.path) ? detail + "\n" + err.path : detail;
   const action =
     elevate && err?.kind === "PermissionDenied"
       ? { label: t("Retry as Administrator"), run: () => void elevate().catch((e2) => reportError(e2, context)) }

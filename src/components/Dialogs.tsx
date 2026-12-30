@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Copy, Info, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../ipc/api";
 import type { ConflictChoice, ErrorChoice } from "../ipc/types";
 import { formatDate, formatSize } from "../lib/format";
@@ -12,10 +12,15 @@ import { iconUrl, previewUrl } from "./FileIcon";
 
 import { t as tr, trError } from "../i18n";
 function Modal({ children, onClose, className = "" }: { children: React.ReactNode; onClose?: () => void; className?: string }) {
+  useLayoutEffect(() => {
+    const previous = document.activeElement;
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && onClose) {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
@@ -23,7 +28,7 @@ function Modal({ children, onClose, className = "" }: { children: React.ReactNod
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div className="scrim modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className={`dialog ${className}`} role="dialog" aria-modal onMouseDown={(e) => e.stopPropagation()}>
         <div className="dialog-scroll">{children}</div>
       </div>
@@ -35,8 +40,8 @@ export function ConfirmDialog() {
   const c = useUi((s) => s.confirm);
   const set = useUi((s) => s.set);
   const btn = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (c) requestAnimationFrame(() => btn.current?.focus());
+  useLayoutEffect(() => {
+    if (c) btn.current?.focus();
   }, [c]);
   if (!c) return null;
   const done = (ok: boolean) => {
@@ -49,10 +54,10 @@ export function ConfirmDialog() {
       <h2>{c.title}</h2>
       <p className="muted">{c.message}</p>
       <div className="dialog-actions">
-        <button type="button" className="btn" onClick={() => done(false)}>
+        <button type="button" ref={c.danger ? btn : undefined} className="btn" onClick={() => done(false)}>
           {tr("Cancel")}
         </button>
-        <button type="button" ref={btn} className={`btn ${c.danger ? "danger-solid" : "primary"}`} onClick={() => done(true)} onKeyDown={(e) => e.key === "Enter" && done(true)}>
+        <button type="button" ref={c.danger ? undefined : btn} className={`btn ${c.danger ? "danger-solid" : "primary"}`} onClick={() => done(true)}>
           {c.confirmLabel}
         </button>
       </div>
@@ -225,6 +230,12 @@ export function Toasts() {
         <div key={t.id} className={`toast toast-${t.tone}`}>
           {t.tone === "error" ? <AlertTriangle size={15} /> : t.tone === "success" ? <CheckCircle2 size={15} /> : null}
           <span className="toast-msg">{t.message}</span>
+          {t.tone === "error" && (
+            <button className="toast-close" title={tr("Copy error")} aria-label={tr("Copy error")}
+              onClick={() => void api.clipboardText(t.message).then(() => useUi.getState().toast(tr("Copied"))).catch(() => useUi.getState().toast(tr("Could not set clipboard text")))}>
+              <Copy size={14} />
+            </button>
+          )}
           {t.action && (
             <button
               className="toast-action"

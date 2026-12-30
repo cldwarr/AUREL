@@ -1,4 +1,4 @@
-import { Plus, X } from "lucide-react";
+import { Folder, Monitor, Plus, X } from "lucide-react";
 import { memo, useLayoutEffect, useRef } from "react";
 import { basename, isVirtual, virtualLabel } from "../lib/path";
 import { labelForPath } from "../state/system";
@@ -65,6 +65,9 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
   const openMenu = useUi((s) => s.openMenu);
   const solo = useSolo(pane);
   const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!solo) strip.current?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active, solo, tabs.length]);
   const dropIndex = useTabSlot((s) => (s.slot?.pane === pane ? s.slot.index : null));
   // tabs present when the strip first rendered do not animate in (app start, pane switch)
   const seen = useRef<Set<string> | null>(null);
@@ -134,6 +137,7 @@ export const TabStrip = memo(function TabStrip({ pane }: { pane: PaneId }) {
               <X size={11} strokeWidth={2.4} />
             </button>
           )}
+          {isVirtual(currentPath(t)) ? <Monitor className="tab-glyph" size={14} /> : <Folder className="tab-glyph" size={14} />}
           <span className="tab-title truncate">
             <span>{tabTitle(t)}</span>
           </span>
