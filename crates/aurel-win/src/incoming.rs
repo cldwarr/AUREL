@@ -13,7 +13,7 @@ use windows::Win32::{
             IDropTarget, IDropTarget_Impl, RegisterDragDrop, RevokeDragDrop, CF_HDROP, DROPEFFECT,
             DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE,
         },
-        SystemServices::{MK_CONTROL, MODIFIERKEYS_FLAGS},
+        SystemServices::{MK_CONTROL, MK_SHIFT, MODIFIERKEYS_FLAGS},
         Threading::{CreateEventW, SetEvent},
     },
     UI::{Shell::*, WindowsAndMessaging::EnumChildWindows},
@@ -25,6 +25,8 @@ pub struct Drag {
     pub x: i32,
     pub y: i32,
     pub paths: Vec<String>,
+    pub ctrl: bool,
+    pub shift: bool,
 }
 
 // The webview resolves the exact release point. Pump STA messages so WebView2
@@ -95,7 +97,7 @@ pub fn resolve(timeout: u32, request: impl FnOnce(Arc<Reply>)) -> Option<String>
     path
 }
 
-fn format_etc(format: u16) -> FORMATETC {
+pub(crate) fn format_etc(format: u16) -> FORMATETC {
     FORMATETC {
         cfFormat: format,
         dwAspect: DVASPECT_CONTENT.0,
@@ -146,6 +148,48 @@ fn paths(data: &IDataObject) -> Option<(Medium, Vec<String>)> {
         Some((medium, files))
     }
 }
+// Windows compressed folders expose parsing names even without CF_HDROP.
+// Route these through AUREL's cancellable ZIP extractor.
+pub(crate) fn zip_paths(data: &IDataObject) -> Option<Vec<String>> {
+    unsafe {
+        if !offers(data, RegisterClipboardFormatW(CFSTR_SHELLIDLIST) as u16) {
+            return None;
+        }
+        let items: IShellItemArray = SHCreateShellItemArrayFromDataObject(data).ok()?;
+        let count = items.GetCount().ok()?;
+        if count == 0 {
+            return None;
+        }
+        let mut paths = Vec::new();
+        for index in 0..count {
+            let item = items.GetItemAt(index).ok()?;
+            let path =
+                crate::com::take_pwstr(item.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING).ok()?);
+            if aurel_archive::split_browsable(path.as_ref())?.1.is_empty() {
+                return None;
+            }
+            paths.push(path);
+        }
+        Some(paths)
+    }
+}
+
+pub fn paste_virtual(dest: &str, sequence: u32) -> aurel_fs::FsResult<bool> {
+    use windows::Win32::System::{DataExchange::GetClipboardSequenceNumber, Ole::OleGetClipboard};
+    unsafe {
+        if GetClipboardSequenceNumber() != sequence {
+            return Ok(false);
+        }
+        let data = OleGetClipboard().map_err(crate::menu::err)?;
+        let has = |name| offers(&data, RegisterClipboardFormatW(name) as u16);
+        if !has(CFSTR_FILEDESCRIPTORW) && !has(CFSTR_FILEDESCRIPTORA) && !has(CFSTR_SHELLIDLIST) {
+            return Ok(false);
+        }
+        let effect = shell_copy(&data, dest, &POINTL::default()).map_err(crate::menu::err)?;
+        Ok(effect.0 & DROPEFFECT_COPY.0 != 0)
+    }
+}
+
 fn shell_copy(data: &IDataObject, dest: &str, pt: &POINTL) -> Result<DROPEFFECT> {
     unsafe {
         let folder: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(dest), None)?;
@@ -175,6 +219,16 @@ struct Target {
 
 impl Target {
     fn emit(&self, kind: &'static str, pt: &POINTL, paths: Vec<String>) -> Option<String> {
+        self.emit_keys(kind, pt, paths, MODIFIERKEYS_FLAGS(0))
+    }
+
+    fn emit_keys(
+        &self,
+        kind: &'static str,
+        pt: &POINTL,
+        paths: Vec<String>,
+        keys: MODIFIERKEYS_FLAGS,
+    ) -> Option<String> {
         let mut p = POINT { x: pt.x, y: pt.y };
         unsafe {
             let _ = ScreenToClient(self.root, &mut p);
@@ -183,6 +237,8 @@ impl Target {
             kind,
             x: p.x,
             y: p.y,
+            ctrl: keys.contains(MK_CONTROL),
+            shift: keys.contains(MK_SHIFT),
             paths,
         })
     }
@@ -208,11 +264,12 @@ impl IDropTarget_Impl for Target_Impl {
         let has = |name| offers(data, unsafe { RegisterClipboardFormatW(name) } as u16);
         let files = offers(data, CF_HDROP.0);
         let virtual_files = has(CFSTR_FILEDESCRIPTORW) || has(CFSTR_FILEDESCRIPTORA);
-        if !files && !virtual_files && !has(CFSTR_SHELLIDLIST) {
+        if allowed.0 & DROPEFFECT_COPY.0 == 0
+            || (!files && !virtual_files && !has(CFSTR_SHELLIDLIST))
+        {
             return Ok(());
         }
-        self.copy_only
-            .set(allowed.0 & DROPEFFECT_MOVE.0 == 0);
+        self.copy_only.set(allowed.0 & DROPEFFECT_MOVE.0 == 0);
         self.active.set(true);
         self.emit("enter", pt, vec![]);
         unsafe {
@@ -245,7 +302,7 @@ impl IDropTarget_Impl for Target_Impl {
     fn Drop(
         &self,
         obj: Ref<'_, IDataObject>,
-        _: MODIFIERKEYS_FLAGS,
+        keys: MODIFIERKEYS_FLAGS,
         pt: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> Result<()> {
@@ -264,7 +321,7 @@ impl IDropTarget_Impl for Target_Impl {
                 let delayed =
                     self.copy_only.get() || files.iter().any(|p| is_within(p.as_ref(), &temp));
                 if !delayed {
-                    self.emit("drop", pt, files);
+                    self.emit_keys("drop", pt, files, keys);
                     unsafe {
                         *effect = DROPEFFECT_COPY;
                     }
@@ -276,6 +333,13 @@ impl IDropTarget_Impl for Target_Impl {
                 }
                 return Ok(());
             }
+        }
+        if let Some(files) = zip_paths(data) {
+            self.emit("drop", pt, files);
+            unsafe {
+                *effect = DROPEFFECT_COPY;
+            }
+            return Ok(());
         }
         if let Some(dest) = self.emit("resolve", pt, vec![]) {
             match shell_copy(data, &dest, pt) {
@@ -321,6 +385,74 @@ pub fn install(root: HWND, handler: impl Fn(Drag) -> Option<String> + 'static) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires Windows compressed folders and an interactive desktop"]
+    fn shell_copies_virtual_zip_member() {
+        use std::io::Write;
+        unsafe {
+            windows::Win32::System::Ole::OleInitialize(None).unwrap();
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let archive = tmp.path().join("test.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        zip.start_file(
+            "nested/example.txt",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"from zip").unwrap();
+        drop(zip.finish().unwrap());
+        let member = archive
+            .join("nested")
+            .join("example.txt")
+            .to_str()
+            .unwrap()
+            .to_string();
+        let data = crate::clipboard::virtual_data(&[member], false).unwrap();
+        let files = zip_paths(&data).expect("ZIP parsing names");
+        let (source, inner) = aurel_archive::split_browsable(files[0].as_ref()).unwrap();
+        let report = aurel_archive::extract_entries(
+            &source,
+            &[inner],
+            tmp.path(),
+            &std::sync::atomic::AtomicBool::new(false),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(report.completed, 1);
+        assert_eq!(
+            std::fs::read(tmp.path().join("example.txt")).unwrap(),
+            b"from zip"
+        );
+        drop(data);
+        unsafe {
+            windows::Win32::System::Ole::OleUninitialize();
+        }
+    }
+
+    #[test]
+    fn modifiers_are_captured_at_release() {
+        let target = Target {
+            root: HWND::default(),
+            active: Cell::new(false),
+            copy_only: Cell::new(false),
+            handler: Rc::new(|d| Some(format!("{}-{}", d.ctrl, d.shift))),
+        };
+        for (keys, expected) in [
+            (MK_CONTROL, "true-false"),
+            (MK_SHIFT, "false-true"),
+            (MODIFIERKEYS_FLAGS(0), "false-false"),
+        ] {
+            assert_eq!(
+                target
+                    .emit_keys("drop", &POINTL::default(), vec![], keys)
+                    .as_deref(),
+                Some(expected)
+            );
+        }
+    }
+
     #[test]
     fn temporary_files_survive_source_cleanup() {
         unsafe {

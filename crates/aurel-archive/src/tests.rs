@@ -193,3 +193,25 @@ fn seven_zip_extracts() {
     assert_eq!(files.len(), 1, "{:?}", tree(&out));
     assert_eq!(fs::read(out.join(files[0].replace('/', "\\"))).unwrap(), b"seven");
 }
+
+#[test]
+fn cancel_during_member_copy_preserves_existing_file_and_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let existing = dir.path().join("large.bin");
+    fs::write(&existing, b"existing").unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut progress = |status: &Status| {
+        if status.bytes_done > 0 { cancel.store(true, Ordering::Relaxed); }
+    };
+    let mut cx = Ctx {
+        cancel: &cancel, status: Status::default(), on_progress: &mut progress,
+        last_emit: std::time::Instant::now() - Duration::from_secs(1),
+    };
+    let mut writer = Writer::new(dir.path().to_owned(), 0);
+    let mut reader = std::io::repeat(1).take(128 << 20);
+    let err = writer.file(&mut cx, &["large.bin".into()], "large.bin", &mut reader, None).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Cancelled);
+    assert_eq!(tree(dir.path()), vec!["large.bin"]);
+    assert_eq!(fs::read(existing).unwrap(), b"existing");
+    assert!(writer.created.is_empty());
+}

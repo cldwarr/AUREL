@@ -150,6 +150,8 @@ pub fn run() {
             commands::shell::recycle_info,
             commands::shell::clipboard_set,
             commands::shell::clipboard_get,
+            commands::shell::clipboard_paste_virtual,
+            commands::shell::clipboard_clear_cut,
             commands::shell::clipboard_text,
             commands::shell::open_path,
             commands::shell::open_url,

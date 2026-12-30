@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 aurel-fs.workspace = true
+aurel-archive.workspace = true
 serde.workspace = true
 parking_lot.workspace = true
 tracing.workspace = true
@@ -46,3 +47,4 @@ windows = { workspace = true, features = [
 
 [dev-dependencies]
 tempfile.workspace = true
+zip = { version = "9", default-features = false }

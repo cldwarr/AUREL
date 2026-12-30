@@ -67,13 +67,40 @@ pub async fn recycle_info(app: AppHandle) -> FsResult<recycle::BinInfo> {
 }
 
 #[tauri::command]
-pub async fn clipboard_set(app: AppHandle, items: Vec<String>, cut: bool) -> FsResult<()> {
+pub async fn clipboard_set(app: AppHandle, items: Vec<String>, cut: bool, virtual_items: bool) -> FsResult<()> {
+    if virtual_items {
+        return on_ui(&app, move || clipboard::set_virtual(items, cut)).await;
+    }
     on_shell(&app, move || clipboard::set_files(&paths(items), cut, None)).await
 }
 
 #[tauri::command]
 pub async fn clipboard_get(app: AppHandle) -> FsResult<Option<clipboard::ClipboardFiles>> {
-    on_shell(&app, || clipboard::get_files(None)).await
+    if let Some(files) = on_shell(&app, || clipboard::get_files(None)).await? {
+        if !files.paths.is_empty() { return Ok(Some(files)); }
+    }
+    on_ui(&app, clipboard::read_virtual).await
+}
+
+// Delayed clipboard rendering needs a persistent OLE STA with a message loop.
+async fn on_ui<T: Send + 'static>(app: &AppHandle, work: impl FnOnce() -> FsResult<T> + Send + 'static) -> FsResult<T> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || { let _ = tx.send(work()); })
+        .map_err(|e| FsError::new(ErrorKind::Shell, e.to_string()))?;
+    rx.await.unwrap_or_else(|_| Err(FsError::new(ErrorKind::Shell, "UI thread unavailable")))
+}
+
+#[tauri::command]
+pub async fn clipboard_paste_virtual(app: AppHandle, dest: String, sequence: u32) -> FsResult<bool> {
+    on_ui(&app, move || aurel_win::incoming::paste_virtual(&dest, sequence)).await
+}
+
+#[tauri::command]
+pub async fn clipboard_clear_cut(app: AppHandle, sequence: u32) -> FsResult<bool> {
+    use tauri::Emitter;
+    let cleared = on_shell(&app, move || clipboard::clear_cut(sequence)).await?;
+    if cleared { let _ = app.emit("cut-cleared", sequence); }
+    Ok(cleared)
 }
 
 #[tauri::command]

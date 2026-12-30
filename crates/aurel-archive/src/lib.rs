@@ -483,6 +483,7 @@ impl Writer {
         if let Err(e) = res {
             drop(file);
             let _ = fs::remove_file(&path);
+            self.created.retain(|p| p != &path);
             return Err(e);
         }
         self.completed += 1;
@@ -606,6 +607,7 @@ fn run_extract(archive: &Path, format: Format, w: &mut Writer, cx: &mut Ctx, wan
             let mut total = 0u64;
             let mut count = 0u64;
             for i in 0..zip.len() {
+                if cx.cancelled() { return Err(FsError::cancelled()); }
                 let f = zip.by_index_raw(i).map_err(|e| damaged(e, archive))?;
                 let Some(comps) = components(&decode_name(f.name_raw())) else { continue };
                 if reroot(comps, wanted).is_some() && !f.is_dir() {

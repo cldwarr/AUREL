@@ -24,6 +24,7 @@ import { configureIndex, useSearch } from "./state/search";
 import { useSettings } from "./state/settings";
 import { useSystem } from "./state/system";
 import { keepTree } from "./state/tree";
+import { useClip } from "./actions";
 import { listenTransfers } from "./state/transfers";
 import { useUi } from "./state/ui";
 import { useWorkspace, ws } from "./state/workspace";
@@ -145,6 +146,7 @@ export default function App() {
   useEffect(() => {
     void listenTransfers();
     const un = listen<{ path: string }>("fs-changed", (e) => folderChanged(e.payload.path));
+    const unCut = listen("cut-cleared", () => useClip.setState({ paths: new Set(), cut: false }));
     const unDrives = listen("drives-changed", () => void useSystem.getState().refreshDrives());
     const onFocus = () => {
       void useSystem.getState().refreshDrives();
@@ -157,6 +159,7 @@ export default function App() {
     window.addEventListener("focus", onFocus);
     return () => {
       void un.then((f) => f());
+      void unCut.then((f) => f());
       void unDrives.then((f) => f());
       window.clearInterval(poll);
       window.removeEventListener("focus", onFocus);

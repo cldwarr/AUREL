@@ -60,7 +60,11 @@ pub fn drag_out(hwnd: HWND, paths: &[PathBuf]) -> FsResult<DragOutcome> {
             let _ = helper.InitializeFromWindow(None, Some(&pt), &data);
         }
 
-        let allowed = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
+        let allowed = if paths.iter().any(|p| aurel_archive::split_browsable(p).is_some_and(|(_, inner)| !inner.is_empty())) {
+            DROPEFFECT_COPY
+        } else {
+            DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK
+        };
         let effect: DROPEFFECT = SHDoDragDrop(Some(hwnd), &data, None, allowed)
             .map_err(|e| FsError::new(ErrorKind::Shell, e.message()))?;
         Ok(if effect.0 & DROPEFFECT_MOVE.0 != 0 {

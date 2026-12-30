@@ -119,6 +119,7 @@ export async function listenTransfers() {
   await listen<{ job: number; id: number; data: FsError }>("transfer-error", (e) => {
     useTransfers.setState((s) => ({ questions: [...s.questions, { kind: "error", ...e.payload }] }));
   });
+  await listen<number>("transfer-answered", ({ payload }) => useTransfers.getState().answered(payload));
   await listen<{ job: number; report: TransferReport }>("transfer-done", (e) => {
     const { job, report } = e.payload;
     const j = useTransfers.getState().jobs[job];

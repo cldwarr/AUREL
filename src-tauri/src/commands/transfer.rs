@@ -70,9 +70,10 @@ pub(super) fn submit(app: AppHandle, state: &AppState, op: OpKind, sources: Vec<
 }
 
 #[tauri::command]
-pub fn transfer_answer(state: State<'_, AppState>, id: u64, answer: serde_json::Value) {
+pub fn transfer_answer(app: AppHandle, state: State<'_, AppState>, id: u64, answer: serde_json::Value) {
     if let Some(q) = state.pending.map.lock().remove(&id) {
         let _ = q.tx.send(answer);
+        let _ = app.emit("transfer-answered", id);
     }
 }
 

@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import { dropOp, pinToSidebar, transfer } from "./actions";
 import { plural, t } from "./i18n";
 import { api } from "./ipc/api";
-import { archiveOf, basename, inArchive, isVirtual, parent, samePath, VIRTUAL } from "./lib/path";
+import { archiveOf, basename, inArchive, isShellPath, isVirtual, shellId, parent, samePath, VIRTUAL } from "./lib/path";
 import { linkSlotAt, markLink, type LinkSlot } from "./sidebarDrag";
 import { refreshPath, type FileItem } from "./state/listing";
 import { tagName, tagsOf, toggleTag } from "./lib/tags";
@@ -32,7 +32,7 @@ export async function startNativeDrag(items: FileItem[]) {
   source = { paths };
   document.documentElement.classList.add("native-dragging");
   try {
-    const outcome = await api.startDrag(paths);
+    const outcome = await api.startDrag(paths.map(shellId));
     // another app may have moved the files away
     if (outcome === "move") for (const dir of new Set(paths.map((p) => parent(p) ?? ""))) if (dir) refreshPath(dir);
   } catch (e) {
@@ -63,15 +63,15 @@ export function dropTargetAt(x: number, y: number, dragged: string[] = source?.p
   const explicit = el.closest("[data-drop-path]") as HTMLElement | null;
   const fromZip = dragged.some((d) => archiveOf(d));
   const accepts = (p: string) =>
-    (!isVirtual(p) || (p === VIRTUAL.recycle && !fromZip) || (p.startsWith("::tag:") && !fromZip)) && !inArchive(p) && !dragged.some((d) => samePath(d, p));
+    (!isVirtual(p) || isShellPath(p) || (p === VIRTUAL.recycle && !fromZip) || (p.startsWith("::tag:") && !fromZip)) && !inArchive(p) && !dragged.some((d) => samePath(d, p));
   if (explicit?.dataset.dropPath && accepts(explicit.dataset.dropPath)) return { path: explicit.dataset.dropPath, pane, el: explicit };
   if (!paneEl) return null;
   const p = currentPath(activeTabOf(pane));
-  if (isVirtual(p) || !accepts(p)) return null;
+  if ((isVirtual(p) && !isShellPath(p)) || !accepts(p)) return null;
   return { path: p, pane, el: paneEl.querySelector(".pane-content") };
 }
 
-async function drop(paths: string[], target: DropTarget) {
+async function drop(paths: string[], target: DropTarget, modifiers?: { ctrl: boolean; shift: boolean }) {
   if (target.pin) return pinToSidebar(paths, target.pin);
   if (target.path.startsWith("::tag:")) {
     const tag = target.path.slice(6);
@@ -84,7 +84,7 @@ async function drop(paths: string[], target: DropTarget) {
       (e) => reportError(e, t("Delete")),
     );
   }
-  const keys = await api.keyState().catch(() => ({ ctrl: false, shift: false, alt: false }));
+  const keys = modifiers ?? await api.keyState().catch(() => ({ ctrl: false, shift: false, alt: false }));
   await transfer(dropOp(paths, target.path, { ctrlKey: keys.ctrl, shiftKey: keys.shift }), paths, target.path, target.pane);
 }
 
@@ -100,7 +100,7 @@ export function useFileDrop() {
       highlighted = el;
       el?.classList.add("drop-target");
     };
-    type Drag = { kind: "enter" | "over" | "leave" | "drop" | "resolve" | "refresh" | "error"; x: number; y: number; paths: string[] };
+    type Drag = { kind: "enter" | "over" | "leave" | "drop" | "resolve" | "refresh" | "error"; x: number; y: number; paths: string[]; ctrl?: boolean; shift?: boolean };
     const handle = (p: Drag, reply?: string) => {
       if (p.kind === "refresh") return refreshPath(p.paths[0]);
       if (p.kind === "error") return reportError(p.paths[0], t("Extract"));
@@ -122,13 +122,14 @@ export function useFileDrop() {
         setHint(null);
         if (reply) {
           // A virtual file has no stable path to pin, tag or recycle.
-          const dest = target && !target.pin && !isVirtual(target.path) ? target.path : null;
+          const dest = target && !target.pin && (!isVirtual(target.path) || isShellPath(target.path))
+            ? target.path : null;
           void emit(reply, dest).catch((e) => reportError(e, t("Extract")));
           return;
         }
         // items dragged out of a ZIP arrive without file paths (the shell offers them as virtual files)
         const dropped = p.paths.length ? p.paths : (source?.paths.filter((s) => archiveOf(s)) ?? []);
-        if (target && dropped.length) void drop(dropped, target);
+        if (target && dropped.length) void drop(dropped, target, p.ctrl === undefined ? undefined : { ctrl: p.ctrl, shift: !!p.shift });
         return;
       }
       highlight(target?.el ?? null);

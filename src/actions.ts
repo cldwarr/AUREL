@@ -56,8 +56,6 @@ export function goUp(pane: PaneId = ws().activePane) {
   window.setTimeout(() => useSelection.getState().setMany(tab.id, [path]), 0);
 }
 
-/** Shell items copied with Ctrl+C (the Windows clipboard can't hold device items for AUREL). */
-let shellClip: { ids: string[]; cut: boolean } | null = null;
 const toShell = (p: string) => shellId(p);
 
 /** "Copy to Folder…": asks for a destination (Downloads by default). Used for device items. */
@@ -76,9 +74,10 @@ export async function copyToFolder(items: FileItem[]) {
 /** Copy or move through the shell: to, from or between devices (MTP). */
 async function shellTransfer(sources: string[], dest: string, move: boolean) {
   try {
-    await api.shellTransfer(sources.map(toShell), toShell(dest), move);
+    const completed = await api.shellTransfer(sources.map(toShell), toShell(dest), move);
     refreshPath(dest);
     if (move) for (const d of new Set(sources.map((x) => parent(x)).filter(Boolean) as string[])) refreshPath(d);
+    return completed;
   } catch (e) {
     reportError(e, move ? t("Move") : t("Copy"));
   }
@@ -165,38 +164,13 @@ export function invertSelection() {
 
 /* ---------------- clipboard ---------------- */
 
-/** Items copied from inside a ZIP (kept here; the system clipboard gets their paths as text). */
-let archiveClip: { paths: string[]; text: string } | null = null;
-
 export async function copySelection(cut: boolean) {
   const { selected, path } = ctx();
   if (!selected.length) return;
   const paths = selected.map((i) => i.path);
-  if (paths.some(isShellPath)) {
-    shellClip = { ids: paths.map(toShell), cut };
-    archiveClip = null;
-    useClip.setState({ paths: new Set(cut ? paths : []), cut });
-    await api.clipboardText(selected.map((i) => i.name).join("\r\n")).catch(() => undefined);
-    ui().toast(t("Copied {items}", { items: plural(paths.length, "item") }));
-    return;
-  }
-  shellClip = null;
-  if (inArchive(path)) {
-    if (cut) return readOnlyToast();
-    const text = paths.join("\r\n");
-    try {
-      await api.clipboardText(text);
-      archiveClip = { paths, text };
-      useClip.setState({ paths: new Set(), cut: false });
-      ui().toast(t("Copied {items}", { items: plural(paths.length, "item") }));
-    } catch (e) {
-      reportError(e, t("Clipboard"));
-    }
-    return;
-  }
-  archiveClip = null;
+  if (cut && inArchive(path)) return readOnlyToast();
   try {
-    await api.clipboardSet(paths, cut);
+    await api.clipboardSet(paths, cut, inArchive(path) || paths.some(isShellPath));
     useClip.setState({ paths: new Set(cut ? paths : []), cut });
     if (!cut) ui().toast(t("Copied {items}", { items: plural(paths.length, "item") }));
   } catch (e) {
@@ -222,39 +196,27 @@ export async function paste(dest?: string) {
   if (inArchive(target)) return readOnlyToast();
   try {
     const clip = await api.clipboardGet();
-    // device items copied in AUREL (the clipboard then only holds their names)
-    if (shellClip && (!clip || clip.paths.length === 0)) {
-      const c = shellClip;
-      if (c.cut) shellClip = null;
-      await shellTransfer(c.ids, target, c.cut);
+    if (!clip) return void ui().toast(t("Nothing to paste"));
+    if (!clip.paths.length) {
+      if (await api.clipboardPasteVirtual(toShell(target), clip.sequence)) refreshPath(target);
+      else ui().toast(t("Nothing to paste"));
       return;
     }
-    if (isShellPath(target)) {
-      if (!clip || clip.paths.length === 0) return void ui().toast(t("Nothing to paste"));
-      await shellTransfer(clip.paths, target, clip.cut);
+    const finishCut = () => {
+      void api.clipboardClearCut(clip.sequence).catch((e) => reportError(e, t("Clipboard")));
+    };
+    if (isShellPath(target) || clip.paths.some(isShellPath)) {
+      if (await shellTransfer(clip.paths, target, clip.cut) && clip.cut) finishCut();
       return;
     }
-    if ((!clip || clip.paths.length === 0) && archiveClip) {
-      await transfer("copy", archiveClip.paths, target, pane);
-      return;
-    }
-    if (!clip || clip.paths.length === 0) {
-      ui().toast(t("Nothing to paste"));
-      return;
-    }
-    const op: OpKind = clip.cut ? "move" : "copy";
-    await transfer(op, clip.paths, target, pane);
-    if (clip.cut) {
-      useClip.setState({ paths: new Set(), cut: false });
-      await api.clipboardSet([], false).catch(() => undefined); // a cut can only be pasted once
-    }
+    await transfer(clip.cut ? "move" : "copy", clip.paths, target, pane, clip.cut ? finishCut : undefined);
   } catch (e) {
     reportError(e, t("Paste"));
   }
 }
 
 /** Starts a copy/move and selects the results in the destination when it's visible. */
-export async function transfer(op: OpKind, sources: string[], dest: string, selectInPane?: PaneId) {
+export async function transfer(op: OpKind, sources: string[], dest: string, selectInPane?: PaneId, onMoved?: () => void) {
   if (inArchive(dest)) return readOnlyToast();
   if (isShellPath(dest) || sources.some(isShellPath)) return shellTransfer(sources, dest, op === "move");
   // out of a browsed ZIP: always a copy (the archive stays untouched)
@@ -290,6 +252,8 @@ export async function transfer(op: OpKind, sources: string[], dest: string, sele
     if (!ok) return;
   }
   await startTransfer(op, valid, dest, (report) => {
+    if (op === "move" && valid.length === sources.length && !report.cancelled && !report.skipped &&
+        !report.errors.length && report.completed > 0) onMoved?.();
     refreshPath(dest);
     if (op === "move") for (const s of valid) refreshPath(parent(s) ?? "");
     if (selectInPane && report.created.length) {

@@ -36,6 +36,19 @@ pub fn prepare_window(window: &tauri::WebviewWindow) {
                 });
                 if let Some(id) = listener { app.unlisten(id); }
                 let dest = path?;
+                if let Some(id) = dest.strip_prefix("::shell:") {
+                    if drag.paths.is_empty() { return Some(id.to_owned()); }
+                    return match aurel_win::namespace::transfer(&drag.paths, id, false, Some(aurel_win::hwnd_from_raw(root))) {
+                        Ok(true) => Some(dest),
+                        Ok(false) => None,
+                        Err(err) => {
+                            let _ = app.emit_to(&label, "file-drag", (incoming::Drag {
+                                kind: "error", paths: vec![err.message], ..drag
+                            }, ""));
+                            None
+                        }
+                    };
+                }
                 if drag.paths.is_empty() { return Some(dest); }
                 // A temporary HDROP is valid only until IDropTarget::Drop returns.
                 // Keep pumping messages for progress, cancellation and conflicts.
